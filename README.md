@@ -10,21 +10,28 @@
   <img src="https://img.shields.io/badge/VS%20Code-1.90%2B-007ACC.svg" alt="VS Code 1.90+" />
 </p>
 
-
 **Your Muse, inside VS Code.**
 
 Muse VS Code connects your personal [Muse](https://muse.ai) agent to your live editor: open files, unsaved buffers, diagnostics, git state, approval-gated terminal commands, and diff-approved file writes — all over a private [Tailscale](https://tailscale.com) network.
 
 No public ports. No code leaves your machine except to your own Muse. Every action that changes anything asks your permission first.
 
-> You talk to your Muse in its own chat; this extension gives it eyes and hands in your editor — with you in control of every action.
+> **Local-only project.** This extension is not published to the VS Code Marketplace. You build it from source and install the `.vsix` yourself — full instructions below. It takes about five minutes.
 
 ## Table of contents
 
 - [Why](#why)
 - [Features](#features)
 - [How it works](#how-it-works)
-- [Setup](#setup)
+- [Installation](#installation)
+  - [1. Build from source](#1-build-from-source)
+  - [2. Install the extension](#2-install-the-extension)
+  - [3. Install Tailscale](#3-install-tailscale)
+  - [4. Expose the extension inside your tailnet](#4-expose-the-extension-inside-your-tailnet)
+  - [5. Connect your Muse](#5-connect-your-muse)
+  - [6. Use it](#6-use-it)
+- [Updating](#updating)
+- [Uninstalling](#uninstalling)
 - [Tools reference](#tools-reference)
 - [Commands](#commands)
 - [Settings](#settings)
@@ -39,6 +46,8 @@ No public ports. No code leaves your machine except to your own Muse. Every acti
 Your Muse already knows you — your projects, preferences, and history. But until now it could only see your code if you pasted it into a chat or pushed it to GitHub.
 
 Muse VS Code closes that gap. Your Muse sees the workspace exactly as you see it, right now: the file you have open, the code you just selected, the error in your Problems panel, the change you haven't committed yet. And when it wants to *do* something — run your tests, fix a file — it asks, shows you exactly what will happen, and waits for your approval.
+
+You talk to your Muse in its own chat; this extension gives it eyes and hands in your editor — with you in control of every action.
 
 ## Features
 
@@ -70,8 +79,8 @@ Your Muse can, in real time:
 │  Your PC                     │   private · encrypted ·          │  Muse (cloud)     │
 │                              │   tailnet-only HTTPS             │                   │
 │  VS Code + muse-vscode       │ ───────────────────────────────► │  reads your code  │
-│  local server 127.0.0.1      │ ◄─────────────────────────────── │  answers panel    │
-│  :17321 · bearer-token auth  │     tool calls · chat replies    │  approved actions │
+│  local server 127.0.0.1      │ ◄─────────────────────────────── │  answers in chat  │
+│  :17321 · bearer-token auth  │     tool calls · approved acts   │  approved actions │
 └──────────────────────────────┘                                  └───────────────────┘
 ```
 
@@ -79,13 +88,37 @@ Your Muse can, in real time:
 2. **Tailscale Serve** exposes that server inside your private tailnet with a real HTTPS certificate.
 3. Your Muse joins your tailnet **only after you approve the device**, and authenticates every request with a bearer token stored in VS Code SecretStorage. On Muse's side the token lives in a secure vault — the agent itself never sees the raw value.
 
-## Setup
+## Installation
 
-Total time: about five minutes.
+Everything is local: clone, build, package, install. No Marketplace account needed.
 
-### 1. Install the extension
+### 1. Build from source
 
-Install **Muse VS Code** from the Marketplace, or from a `.vsix` file: Extensions view → `...` → **Install from VSIX...**
+You need [Node.js](https://nodejs.org) 18+ and Git.
+
+```bash
+git clone https://github.com/kaiumallimon/muse-vscode.git
+cd muse-vscode
+npm install
+npm test
+npx @vscode/vsce package --no-dependencies
+```
+
+This produces `muse-vscode-<version>.vsix` in the project root. `npm test` compiles the TypeScript and runs the core safety tests (secrets blocklist, path guard, binary detection, search) — all 5 should pass before you package.
+
+### 2. Install the extension
+
+In VS Code:
+
+1. Open the **Extensions** view (`Ctrl+Shift+X`)
+2. Click the **`...`** menu at the top of the Extensions panel
+3. Choose **Install from VSIX...** and select the `.vsix` file you just built
+
+Or from a terminal:
+
+```bash
+code --install-extension muse-vscode-0.7.0.vsix
+```
 
 Open a project folder. The status bar should show **Muse VS Code :17321**. Verify the local server:
 
@@ -96,11 +129,11 @@ curl.exe http://127.0.0.1:17321/health
 
 > On PowerShell, use `curl.exe` — plain `curl` is an alias for `Invoke-WebRequest` with different output.
 
-### 2. Install Tailscale
+### 3. Install Tailscale
 
 Install [Tailscale](https://tailscale.com/download) on your PC, sign in, and confirm it shows **Connected**. This creates your private network. Remember which account you used — you'll approve devices with it.
 
-### 3. Expose the extension inside your tailnet
+### 4. Expose the extension inside your tailnet
 
 ```powershell
 tailscale serve --bg http://127.0.0.1:17321
@@ -116,17 +149,38 @@ https://your-pc.your-tailnet.ts.net (tailnet only)
 
 That `.ts.net` address is reachable **only** by devices on your network. It is not a secret, but it is useless to anyone outside your tailnet.
 
-### 4. Connect your Muse
+### 5. Connect your Muse
 
 Tell your Muse you want to connect muse-vscode and give it the `.ts.net` address. It will:
 
-1. **Ask to join your tailnet.** You approve the device from the link it gives you, signed in with the same account from step 2. Nothing joins without your click, and you can remove the device anytime in the [Tailscale admin console](https://login.tailscale.com/admin/machines).
+1. **Ask to join your tailnet.** You approve the device from the link it gives you, signed in with the same account from step 3. Nothing joins without your click, and you can remove the device anytime in the [Tailscale admin console](https://login.tailscale.com/admin/machines).
 2. **Ask for the auth token** through a secure entry card. Get the token in VS Code via the Command Palette (`Ctrl+Shift+P`): **Muse VS Code: Show Auth Token**. Paste it only into the secure card — never into chat.
 3. **Verify the connection** with a first harmless read, usually `workspace_info` on whatever project you have open.
 
-### 5. Use it
+### 6. Use it
 
 Talk to your Muse in its chat as usual — now it can see and act on your live workspace. "What file do I have open?", "Run the tests", "Fix that error" all work, with approval popups in VS Code for anything that changes files or runs commands.
+
+Select code before asking to give Muse exact context — it can read your active file, cursor, and selection through `active_editor`.
+
+## Updating
+
+Pull the latest source, rebuild, and install over the top — settings and your auth token are preserved:
+
+```bash
+git pull
+npm install
+npm test
+npx @vscode/vsce package --no-dependencies
+code --install-extension muse-vscode-<version>.vsix
+```
+
+Then reload VS Code (**Developer: Reload Window** from the Command Palette). No need to redo the Tailscale or token steps.
+
+## Uninstalling
+
+1. Extensions view → **Muse VS Code** → gear icon → **Uninstall**
+2. Optionally revoke access completely: remove the Muse device in the [Tailscale admin console](https://login.tailscale.com/admin/machines) and stop the proxy with `tailscale serve --https=443 off`
 
 ## Tools reference
 
@@ -182,13 +236,22 @@ Open a folder (not just a file), then run **Muse VS Code: Start Server** from th
 **Health check fails**
 Make sure VS Code is open with a workspace and the status bar shows the server running. On PowerShell use `curl.exe`, not `curl`.
 
+**`vsce package` fails or the VSIX contains stale files**
+Delete the build output and recompile before packaging: remove the `out/` folder, run `npm run compile`, then package again. The `.vscodeignore` file already excludes sources, tests, and CI files from the package.
+
+**`npm ci` / install errors about TypeScript versions**
+`package.json` and `package-lock.json` must agree. Run `npm install` once to sync them, then commit both files.
+
 **Muse says it can't reach the extension**
 Check, in order: PC awake, VS Code open, Tailscale **Connected**, `tailscale serve status` still shows the proxy, and the Muse device still approved in your tailnet. If you regenerated the token, reconnect Muse with the new one.
 
-**TypeScript errors about `moduleResolution` / `rootDir` when building from source**
+**TypeScript errors about `moduleResolution` / `rootDir` when building**
 Use TypeScript 6 with `"moduleResolution": "node10"`, `"ignoreDeprecations": "6.0"`, `"rootDir": "src"`, and `"types": ["node", "vscode"]` in `tsconfig.json`, matching VS Code's bundled language server.
 
 ## FAQ
+
+**Why isn't this on the Marketplace?**
+It's a local-only project by design: you build it from source, read every line if you want, and install it yourself. No publisher account, no third-party distribution.
 
 **Is my code sent to a server?**
 Only to your own Muse, over your private Tailscale network, when it reads files to answer you. There is no third-party relay and no public endpoint.
@@ -197,7 +260,7 @@ Only to your own Muse, over your private Tailscale network, when it reads files 
 No. File writes show a diff and need your **Apply** click, every time. Terminal commands need modal approval. Reads never modify anything.
 
 **What if my PC is asleep or VS Code is closed?**
-The bridge is simply unreachable until you wake the PC and open VS Code. Nothing breaks; your Muse simply can't see the workspace until it's back.
+The bridge is simply unreachable until you wake the PC and open VS Code. Nothing breaks.
 
 **Can I use this with multiple projects?**
 Yes — the bridge serves whichever workspace is open. Open a different folder and Muse sees that project instead.
@@ -208,6 +271,7 @@ Any one of: click the status-bar kill switch, regenerate the auth token, remove 
 ## Requirements
 
 - VS Code 1.90+
+- Node.js 18+ and Git (to build from source)
 - [Tailscale](https://tailscale.com/download) on your PC
 - A Muse agent (Meta) to connect from the other side
 
