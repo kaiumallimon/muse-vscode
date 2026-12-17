@@ -1,0 +1,110 @@
+{
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "categories": [
+    "AI",
+    "Chat",
+    "Other"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "museVscode.start",
+        "title": "Muse VS Code: Start Server"
+      },
+      {
+        "command": "museVscode.stop",
+        "title": "Muse VS Code: Stop Server"
+      },
+      {
+        "command": "museVscode.showToken",
+        "title": "Muse VS Code: Show Auth Token"
+      },
+      {
+        "command": "museVscode.regenerateToken",
+        "title": "Muse VS Code: Regenerate Auth Token"
+      }
+    ],
+    "configuration": {
+      "properties": {
+        "museVscode.autoStart": {
+          "default": true,
+          "description": "Start the bridge server when VS Code opens.",
+          "type": "boolean"
+        },
+        "museVscode.maxFileBytes": {
+          "default": 262144,
+          "description": "Maximum bytes returned by read_file.",
+          "type": "number"
+        },
+        "museVscode.port": {
+          "default": 17321,
+          "description": "Local port the bridge server listens on (127.0.0.1 only).",
+          "type": "number"
+        }
+      },
+      "title": "Muse VS Code"
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "museVscode",
+          "title": "Muse VS Code",
+          "icon": "media/icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "museVscode": [
+        {
+          "type": "webview",
+          "id": "museVscode.chat",
+          "name": "Chat with Kylian",
+          "icon": "media/icon.svg"
+        }
+      ]
+    }
+  },
+  "description": "Your Muse inside VS Code: chat panel, live workspace access, and approval-gated terminal over a private Tailscale network.",
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/vscode": "^1.90.0",
+    "typescript": "^5.6.0"
+  },
+  "displayName": "Muse VS Code",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "main": "./out/extension.js",
+  "name": "muse-vscode",
+  "publisher": "kaiumallimon",
+  "scripts": {
+    "compile": "tsc -p ./",
+    "package": "npx @vscode/vsce package --no-dependencies",
+    "test": "npm run compile && node --test test/core.test.js",
+    "watch": "tsc -watch -p ./"
+  },
+  "version": "0.6.0",
+  "icon": "icon.png",
+  "license": "MIT",
+  "keywords": [
+    "muse",
+    "ai agent",
+    "chat",
+    "tailscale",
+    "mcp"
+  ],
+  "galleryBanner": {
+    "color": "#0b1220",
+    "theme": "dark"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/kaiumallimon/muse-vscode"
+  },
+  "homepage": "https://github.com/kaiumallimon/muse-vscode",
+  "bugs": {
+    "url": "https://github.com/kaiumallimon/muse-vscode/issues"
+  }
+}

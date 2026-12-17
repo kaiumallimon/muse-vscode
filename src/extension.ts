@@ -1,0 +1,523 @@
+import * as vscode from 'vscode';
+import * as http from 'http';
+import * as crypto from 'crypto';
+import * as fs from 'fs';
+import { execFile } from 'child_process';
+import { ChatViewProvider, chatQueue } from './chat';
+import { runTerminalCommand } from './terminal';
+import { proposeWrite } from './write';
+import {
+  EXCLUDE_GLOB,
+  isBlockedPath,
+  looksBinary,
+  resolveInsideWorkspace,
+  searchInText,
+  toRelative,
+  SearchHit,
+} from './core';
+
+const TOKEN_KEY = 'museVscode.authToken';
+
+let server: http.Server | undefined;
+let statusBar: vscode.StatusBarItem;
+let extensionContext: vscode.ExtensionContext;
+
+interface ToolDef {
+  name: string;
+  description: string;
+  inputSchema: Record<string, unknown>;
+}
+
+const TOOLS: ToolDef[] = [
+  {
+    name: 'workspace_info',
+    description: 'Workspace folders, active file, and open editors (including unsaved state).',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'list_files',
+    description: 'List files in the workspace (gitignore-heavy folders excluded). Optional glob.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        glob: { type: 'string', description: 'Glob pattern, default **/*' },
+        limit: { type: 'number', description: 'Max files, default 500' },
+      },
+    },
+  },
+  {
+    name: 'read_file',
+    description: 'Read a workspace-relative file. Unsaved editor buffer wins over disk. Secrets are blocked.',
+    inputSchema: {
+      type: 'object',
+      properties: { path: { type: 'string' } },
+      required: ['path'],
+    },
+  },
+  {
+    name: 'search_code',
+    description: 'Case-insensitive substring search across workspace text files.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        query: { type: 'string' },
+        glob: { type: 'string', description: 'Glob pattern, default **/*' },
+        limit: { type: 'number', description: 'Max hits, default 100' },
+      },
+      required: ['query'],
+    },
+  },
+
+  {
+    name: 'get_diagnostics',
+    description: 'Problems-panel diagnostics (errors/warnings) across the workspace.',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'active_editor',
+    description: 'Active file, cursor position, selection text, and visible range.',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'git_status',
+    description: 'Git branch and porcelain status of the workspace.',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'run_terminal',
+    description:
+      'Run a shell command in the workspace root. Requires user approval in VS Code (once or per session). Returns exit code, stdout, stderr.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        command: { type: 'string' },
+        timeoutSeconds: { type: 'number' },
+      },
+      required: ['command'],
+    },
+  },
+  {
+    name: 'propose_write',
+    description:
+      'Propose writing a whole file (create or replace). Shows a diff in VS Code; applied only after user approval. Secrets blocklist applies.',
+    inputSchema: {
+      type: 'object',
+      properties: { path: { type: 'string' }, content: { type: 'string' } },
+      required: ['path', 'content'],
+    },
+  },
+  {
+    name: 'git_diff',
+    description: 'Git diff of uncommitted changes. Optional workspace-relative path.',
+    inputSchema: {
+      type: 'object',
+      properties: { path: { type: 'string' }, staged: { type: 'boolean' } },
+    },
+  },
+];
+
+function workspaceRoots(): string[] {
+  return (vscode.workspace.workspaceFolders ?? []).map((f) => f.uri.fsPath);
+}
+
+function fail(message: string): never {
+  throw new Error(message);
+}
+
+
+function runGit(root: string, args: string[]): Promise<string> {
+  return new Promise((resolve, reject) => {
+    execFile('git', args, { cwd: root, maxBuffer: 4 * 1024 * 1024 }, (err, stdout, stderr) => {
+      if (err) reject(new Error(stderr?.toString() || err.message));
+      else resolve(stdout.toString());
+    });
+  });
+}
+
+async function callTool(name: string, args: Record<string, unknown>): Promise<unknown> {
+  const roots = workspaceRoots();
+  if (roots.length === 0) {
+    fail('No workspace folder is open in VS Code.');
+  }
+  const root = roots[0];
+
+  switch (name) {
+    case 'workspace_info': {
+      const active = vscode.window.activeTextEditor;
+      return {
+        folders: roots,
+        activeFile: active ? toRelative(root, active.document.uri.fsPath) : null,
+        openEditors: vscode.workspace.textDocuments
+          .filter((d) => d.uri.scheme === 'file')
+          .map((d) => ({
+            path: toRelative(root, d.uri.fsPath),
+            isDirty: d.isDirty,
+            languageId: d.languageId,
+          })),
+      };
+    }
+
+    case 'list_files': {
+      const glob = typeof args.glob === 'string' && args.glob ? args.glob : '**/*';
+      const limit = Math.min(Number(args.limit) || 500, 5000);
+      const uris = await vscode.workspace.findFiles(glob, EXCLUDE_GLOB, limit);
+      const files = uris
+        .map((u) => toRelative(root, u.fsPath))
+        .filter((p) => !isBlockedPath(p))
+        .sort();
+      return { count: files.length, files };
+    }
+
+    case 'read_file': {
+      const rel = String(args.path ?? '');
+      if (!rel) fail('path is required');
+      if (isBlockedPath(rel)) fail(`Blocked: ${rel} matches the secrets blocklist.`);
+      const abs = resolveInsideWorkspace(root, rel);
+      if (!abs) fail(`Path escapes the workspace: ${rel}`);
+
+      // Unsaved buffer wins over disk.
+      const open = vscode.workspace.textDocuments.find(
+        (d) => d.uri.scheme === 'file' && d.uri.fsPath === abs,
+      );
+      const maxBytes =
+        vscode.workspace.getConfiguration('museVscode').get<number>('maxFileBytes') ?? 262144;
+      if (open) {
+        const text = open.getText();
+        return {
+          path: rel,
+          source: open.isDirty ? 'unsaved-buffer' : 'open-editor',
+          truncated: text.length > maxBytes,
+          content: text.slice(0, maxBytes),
+        };
+      }
+      const buf = await fs.promises.readFile(abs);
+      if (looksBinary(rel, buf)) fail(`Refusing to return binary file: ${rel}`);
+      return {
+        path: rel,
+        source: 'disk',
+        truncated: buf.length > maxBytes,
+        content: buf.subarray(0, maxBytes).toString('utf8'),
+      };
+    }
+
+    case 'search_code': {
+      const query = String(args.query ?? '');
+      if (!query) fail('query is required');
+      const glob = typeof args.glob === 'string' && args.glob ? args.glob : '**/*';
+      const limit = Math.min(Number(args.limit) || 100, 1000);
+      const uris = await vscode.workspace.findFiles(glob, EXCLUDE_GLOB, 5000);
+      const hits: SearchHit[] = [];
+      for (const uri of uris) {
+        if (hits.length >= limit) break;
+        const rel = toRelative(root, uri.fsPath);
+        if (isBlockedPath(rel) || looksBinary(rel)) continue;
+        try {
+          const open = vscode.workspace.textDocuments.find(
+            (d) => d.uri.scheme === 'file' && d.uri.fsPath === uri.fsPath,
+          );
+          const text = open
+            ? open.getText()
+            : (await fs.promises.readFile(uri.fsPath)).toString('utf8');
+          hits.push(...searchInText(rel, text, query, limit - hits.length));
+        } catch {
+          // unreadable file: skip
+        }
+      }
+      return { query, count: hits.length, hits };
+    }
+
+
+    case 'get_diagnostics': {
+      const severity = ['error', 'warning', 'information', 'hint'];
+      const items: unknown[] = [];
+      for (const [uri, diags] of vscode.languages.getDiagnostics()) {
+        if (uri.scheme !== 'file') continue;
+        const rel = toRelative(root, uri.fsPath);
+        if (isBlockedPath(rel)) continue;
+        for (const d of diags) {
+          items.push({
+            file: rel,
+            line: d.range.start.line + 1,
+            column: d.range.start.character + 1,
+            severity: severity[d.severity] ?? String(d.severity),
+            message: d.message,
+            source: d.source ?? null,
+            code: typeof d.code === 'object' ? d.code.value : (d.code ?? null),
+          });
+          if (items.length >= 500) break;
+        }
+        if (items.length >= 500) break;
+      }
+      return { count: items.length, diagnostics: items };
+    }
+
+    case 'active_editor': {
+      const ed = vscode.window.activeTextEditor;
+      if (!ed) return { activeFile: null };
+      const sel = ed.selection;
+      return {
+        activeFile: toRelative(root, ed.document.uri.fsPath),
+        isDirty: ed.document.isDirty,
+        languageId: ed.document.languageId,
+        cursor: { line: sel.active.line + 1, column: sel.active.character + 1 },
+        selection: sel.isEmpty
+          ? null
+          : {
+              startLine: sel.start.line + 1,
+              endLine: sel.end.line + 1,
+              text: ed.document.getText(sel).slice(0, 20000),
+            },
+        visibleRange: ed.visibleRanges.length
+          ? {
+              startLine: ed.visibleRanges[0].start.line + 1,
+              endLine: ed.visibleRanges[0].end.line + 1,
+            }
+          : null,
+      };
+    }
+
+    case 'git_status': {
+      const branch = (await runGit(root, ['rev-parse', '--abbrev-ref', 'HEAD'])).trim();
+      const status = await runGit(root, ['status', '--porcelain']);
+      return {
+        branch,
+        clean: status.trim().length === 0,
+        changes: status.split('\n').filter(Boolean).map((l) => ({
+          status: l.slice(0, 2),
+          path: l.slice(3),
+        })),
+      };
+    }
+
+
+    case 'git_diff': {
+      const diffArgs = ['diff'];
+      if (args.staged === true) diffArgs.push('--cached');
+      if (typeof args.path === 'string' && args.path) {
+        if (isBlockedPath(args.path)) fail(`Blocked: ${args.path} matches the secrets blocklist.`);
+        if (!resolveInsideWorkspace(root, args.path)) fail(`Path escapes the workspace: ${args.path}`);
+        diffArgs.push('--', args.path);
+      }
+      const diff = await runGit(root, diffArgs);
+      const max = 200000;
+      return { truncated: diff.length > max, diff: diff.slice(0, max) };
+    }
+
+    case 'run_terminal': {
+      return runTerminalCommand(
+        root,
+        String(args.command ?? ''),
+        typeof args.timeoutSeconds === 'number' ? args.timeoutSeconds : 60,
+      );
+    }
+    case 'propose_write': {
+      return proposeWrite(root, String(args.path ?? ''), String(args.content ?? ''));
+    }
+    default:
+      fail(`Unknown tool: ${name}`);
+  }
+}
+
+async function getOrCreateToken(): Promise<string> {
+  let token = await extensionContext.secrets.get(TOKEN_KEY);
+  if (!token) {
+    token = crypto.randomBytes(32).toString('hex');
+    await extensionContext.secrets.store(TOKEN_KEY, token);
+  }
+  return token;
+}
+
+function sendJson(res: http.ServerResponse, status: number, body: unknown): void {
+  const payload = JSON.stringify(body);
+  res.writeHead(status, { 'Content-Type': 'application/json' });
+  res.end(payload);
+}
+
+async function handleRequest(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+  const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+
+  if (req.method === 'GET' && url.pathname === '/health') {
+    sendJson(res, 200, { ok: true, name: 'muse-vscode', version: '0.6.0' });
+    return;
+  }
+
+  const token = await getOrCreateToken();
+  const auth = req.headers.authorization ?? '';
+  const provided = auth.startsWith('Bearer ') ? auth.slice(7) : '';
+  const ok =
+    provided.length === token.length &&
+    crypto.timingSafeEqual(Buffer.from(provided), Buffer.from(token));
+  if (!ok) {
+    sendJson(res, 401, { error: 'unauthorized' });
+    return;
+  }
+
+  if (req.method === 'GET' && url.pathname === '/chat/pending') {
+    sendJson(res, 200, { pending: chatQueue.pending() });
+    return;
+  }
+
+  if (req.method === 'POST' && url.pathname === '/chat/reply') {
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) chunks.push(chunk as Buffer);
+    try {
+      const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as {
+        id?: string;
+        text?: string;
+      };
+      const reply = chatQueue.reply(String(body.id ?? ''), String(body.text ?? ''));
+      if (!reply) {
+        sendJson(res, 404, { error: 'message id not found' });
+      } else {
+        sendJson(res, 200, { ok: true, reply });
+      }
+    } catch {
+      sendJson(res, 400, { error: 'invalid JSON' });
+    }
+    return;
+  }
+
+  if (req.method === 'POST' && url.pathname === '/mcp') {
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) chunks.push(chunk as Buffer);
+    let body: { id?: unknown; method?: string; params?: Record<string, unknown> };
+    try {
+      body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    } catch {
+      sendJson(res, 400, { error: 'invalid JSON' });
+      return;
+    }
+    const id = body.id ?? null;
+    try {
+      if (body.method === 'tools/list') {
+        sendJson(res, 200, { jsonrpc: '2.0', id, result: { tools: TOOLS } });
+      } else if (body.method === 'tools/call') {
+        const params = body.params ?? {};
+        const result = await callTool(
+          String(params.name ?? ''),
+          (params.arguments as Record<string, unknown>) ?? {},
+        );
+        sendJson(res, 200, {
+          jsonrpc: '2.0',
+          id,
+          result: { content: [{ type: 'text', text: JSON.stringify(result) }] },
+        });
+      } else if (body.method === 'ping') {
+        sendJson(res, 200, { jsonrpc: '2.0', id, result: {} });
+      } else {
+        sendJson(res, 200, {
+          jsonrpc: '2.0',
+          id,
+          error: { code: -32601, message: `Method not found: ${body.method}` },
+        });
+      }
+    } catch (err) {
+      sendJson(res, 200, {
+        jsonrpc: '2.0',
+        id,
+        result: {
+          isError: true,
+          content: [{ type: 'text', text: err instanceof Error ? err.message : String(err) }],
+        },
+      });
+    }
+    return;
+  }
+
+  sendJson(res, 404, { error: 'not found' });
+}
+
+function updateStatusBar(): void {
+  const port = vscode.workspace.getConfiguration('museVscode').get<number>('port') ?? 17321;
+  if (server?.listening) {
+    statusBar.text = `$(plug) Muse VS Code :${port}`;
+    statusBar.tooltip = 'Muse can read this workspace (read-only). Click to stop.';
+    statusBar.command = 'museVscode.stop';
+  } else {
+    statusBar.text = '$(circle-slash) Muse VS Code off';
+    statusBar.tooltip = 'Muse VS Code is stopped. Click to start.';
+    statusBar.command = 'museVscode.start';
+  }
+  statusBar.show();
+}
+
+async function startServer(): Promise<void> {
+  if (server?.listening) return;
+  await getOrCreateToken();
+  const port = vscode.workspace.getConfiguration('museVscode').get<number>('port') ?? 17321;
+  server = http.createServer((req, res) => {
+    handleRequest(req, res).catch((err) => {
+      sendJson(res, 500, { error: err instanceof Error ? err.message : String(err) });
+    });
+  });
+  await new Promise<void>((resolve, reject) => {
+    server!.once('error', reject);
+    // Loopback only in Phase 1. Tailscale Serve will proxy to this in Phase 2.
+    server!.listen(port, '127.0.0.1', () => resolve());
+  });
+  updateStatusBar();
+}
+
+async function stopServer(): Promise<void> {
+  if (!server) return;
+  await new Promise<void>((resolve) => server!.close(() => resolve()));
+  server = undefined;
+  updateStatusBar();
+}
+
+export async function activate(context: vscode.ExtensionContext): Promise<void> {
+  extensionContext = context;
+  statusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
+  context.subscriptions.push(statusBar);
+  context.subscriptions.push(
+    vscode.window.registerWebviewViewProvider(
+      ChatViewProvider.viewType,
+      new ChatViewProvider(context.extensionUri),
+    ),
+  );
+
+  context.subscriptions.push(
+    vscode.commands.registerCommand('museVscode.start', async () => {
+      await startServer();
+      void vscode.window.showInformationMessage('Muse VS Code started (read-only).');
+    }),
+    vscode.commands.registerCommand('museVscode.stop', async () => {
+      await stopServer();
+      void vscode.window.showInformationMessage('Muse VS Code stopped.');
+    }),
+    vscode.commands.registerCommand('museVscode.showToken', async () => {
+      const token = await getOrCreateToken();
+      const doc = await vscode.workspace.openTextDocument({
+        content:
+          `Muse VS Code auth token (keep private):\n\n${token}\n\n` +
+          'Paste this only into Muse\'s secure credential entry when asked.',
+        language: 'plaintext',
+      });
+      await vscode.window.showTextDocument(doc);
+    }),
+    vscode.commands.registerCommand('museVscode.regenerateToken', async () => {
+      const token = crypto.randomBytes(32).toString('hex');
+      await context.secrets.store(TOKEN_KEY, token);
+      void vscode.window.showInformationMessage(
+        'Muse VS Code token regenerated. Old token no longer works.',
+      );
+    }),
+  );
+
+  const autoStart =
+    vscode.workspace.getConfiguration('museVscode').get<boolean>('autoStart') ?? true;
+  if (autoStart) {
+    try {
+      await startServer();
+    } catch (err) {
+      void vscode.window.showWarningMessage(
+        `Muse VS Code could not start: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+  }
+  updateStatusBar();
+}
+
+export async function deactivate(): Promise<void> {
+  await stopServer();
+}
