@@ -3,7 +3,6 @@ import * as http from 'http';
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import { execFile } from 'child_process';
-import { ChatViewProvider, chatQueue } from './chat';
 import { runTerminalCommand } from './terminal';
 import { proposeWrite } from './write';
 import {
@@ -337,7 +336,7 @@ async function handleRequest(req: http.IncomingMessage, res: http.ServerResponse
   const url = new URL(req.url ?? '/', 'http://127.0.0.1');
 
   if (req.method === 'GET' && url.pathname === '/health') {
-    sendJson(res, 200, { ok: true, name: 'muse-vscode', version: '0.6.0' });
+    sendJson(res, 200, { ok: true, name: 'muse-vscode', version: '0.7.0' });
     return;
   }
 
@@ -352,30 +351,7 @@ async function handleRequest(req: http.IncomingMessage, res: http.ServerResponse
     return;
   }
 
-  if (req.method === 'GET' && url.pathname === '/chat/pending') {
-    sendJson(res, 200, { pending: chatQueue.pending() });
-    return;
-  }
 
-  if (req.method === 'POST' && url.pathname === '/chat/reply') {
-    const chunks: Buffer[] = [];
-    for await (const chunk of req) chunks.push(chunk as Buffer);
-    try {
-      const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as {
-        id?: string;
-        text?: string;
-      };
-      const reply = chatQueue.reply(String(body.id ?? ''), String(body.text ?? ''));
-      if (!reply) {
-        sendJson(res, 404, { error: 'message id not found' });
-      } else {
-        sendJson(res, 200, { ok: true, reply });
-      }
-    } catch {
-      sendJson(res, 400, { error: 'invalid JSON' });
-    }
-    return;
-  }
 
   if (req.method === 'POST' && url.pathname === '/mcp') {
     const chunks: Buffer[] = [];
@@ -469,12 +445,6 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   extensionContext = context;
   statusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
   context.subscriptions.push(statusBar);
-  context.subscriptions.push(
-    vscode.window.registerWebviewViewProvider(
-      ChatViewProvider.viewType,
-      new ChatViewProvider(context.extensionUri),
-    ),
-  );
 
   context.subscriptions.push(
     vscode.commands.registerCommand('museVscode.start', async () => {

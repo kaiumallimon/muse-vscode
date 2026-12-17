@@ -4,7 +4,6 @@
   ],
   "categories": [
     "AI",
-    "Chat",
     "Other"
   ],
   "contributes": {
@@ -45,28 +44,9 @@
         }
       },
       "title": "Muse VS Code"
-    },
-    "viewsContainers": {
-      "activitybar": [
-        {
-          "id": "museVscode",
-          "title": "Muse VS Code",
-          "icon": "media/icon.svg"
-        }
-      ]
-    },
-    "views": {
-      "museVscode": [
-        {
-          "type": "webview",
-          "id": "museVscode.chat",
-          "name": "Chat with Kylian",
-          "icon": "media/icon.svg"
-        }
-      ]
     }
   },
-  "description": "Your Muse inside VS Code: chat panel, live workspace access, and approval-gated terminal over a private Tailscale network.",
+  "description": "Your Muse inside VS Code: live workspace access, approval-gated terminal and file writes over a private Tailscale network.",
   "devDependencies": {
     "@types/node": "^22.0.0",
     "@types/vscode": "^1.90.0",
@@ -85,13 +65,12 @@
     "test": "npm run compile && node --test test/core.test.js",
     "watch": "tsc -watch -p ./"
   },
-  "version": "0.6.0",
+  "version": "0.7.0",
   "icon": "icon.png",
   "license": "MIT",
   "keywords": [
     "muse",
     "ai agent",
-    "chat",
     "tailscale",
     "mcp"
   ],
