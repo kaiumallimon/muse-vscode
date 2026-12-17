@@ -98,4 +98,4 @@ Click the Muse icon in the Activity Bar and ask away. Replies land in the panel.
 
 ## License
 
-MIT
+[MIT](LICENSE)
