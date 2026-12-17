@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="icon.png" alt="Muse VS Code logo" width="128" />
+</p>
+
 # Muse VS Code
 
 **Your Muse, inside VS Code.**
