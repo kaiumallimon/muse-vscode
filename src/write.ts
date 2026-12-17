@@ -39,15 +39,35 @@ export async function proposeWrite(
     'vscode.diff',
     current?.uri ?? vscode.Uri.parse('untitled:empty'),
     proposed.uri,
-    `Kylian proposes: ${relPath}${exists ? '' : ' (new file)'}`,
+    `Muse proposes: ${relPath}${exists ? '' : ' (new file)'}`,
   );
 
   const choice = await vscode.window.showWarningMessage(
-    `Apply Kylian's changes to ${relPath}? Review the diff first.`,
+    `Muse proposes changes to ${relPath}. Review the diff first.`,
     { modal: true },
     'Apply',
   );
+
+  // Always clean up the diff tab + untitled proposed document,
+  // whether applied or rejected, so nothing lingers for manual discard.
+  const closeDiff = async () => {
+    for (const group of vscode.window.tabGroups.all) {
+      for (const tab of [...group.tabs]) {
+        const input = tab.input as
+          | { modified?: vscode.Uri; uri?: vscode.Uri }
+          | undefined;
+        if (
+          input?.modified?.toString() === proposed.uri.toString() ||
+          input?.uri?.toString() === proposed.uri.toString()
+        ) {
+          await vscode.window.tabGroups.close(tab);
+        }
+      }
+    }
+  };
+
   if (choice !== 'Apply') {
+    await closeDiff();
     return { path: relPath, applied: false, created: false, bytes: 0 };
   }
 
@@ -66,6 +86,7 @@ export async function proposeWrite(
   if (!ok) throw new Error('VS Code refused the edit.');
   const doc = await vscode.workspace.openTextDocument(uri);
   await doc.save();
+  await closeDiff();
   return {
     path: relPath,
     applied: true,

@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.7.1] - 2026-12-17
+
+### Fixed
+
+- `propose_write` now closes the diff tab and untitled proposed document after Apply or reject, so no file lingers for manual discard.
+
 All notable changes to muse-vscode are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com); versions follow [Semantic Versioning](https://semver.org).
 

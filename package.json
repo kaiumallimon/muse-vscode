@@ -65,7 +65,7 @@
     "test": "npm run compile && node --test test/core.test.js",
     "watch": "tsc -watch -p ./"
   },
-  "version": "0.7.0",
+  "version": "0.7.1",
   "icon": "icon.png",
   "license": "MIT",
   "keywords": [
