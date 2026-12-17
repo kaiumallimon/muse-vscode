@@ -96,39 +96,6 @@ Click the Muse icon in the Activity Bar and ask away. Replies land in the panel.
 - [Tailscale](https://tailscale.com/download) on your PC
 - A Muse agent (Meta) to connect from the other side
 
-## Development
-
-```powershell
-npm install
-npm test          # compile + unit tests
-npm run package   # build a .vsix with vsce
-```
-
-Project structure:
-
-```
-muse-vscode/
-├─ package.json
-├─ tsconfig.json
-├─ icon.png
-├─ media/icon.svg        Activity Bar icon
-├─ src/
-│  ├─ core.ts            secrets blocklist, path safety, search
-│  ├─ chat.ts            chat panel + message queue
-│  ├─ terminal.ts        approval-gated command runner
-│  └─ extension.ts       server, tools, commands
-└─ test/core.test.js
-```
-
-## Publishing
-
-```powershell
-npx @vscode/vsce package --no-dependencies   # local .vsix
-npx @vscode/vsce publish                     # Marketplace (needs a publisher + PAT)
-```
-
-Before publishing, set your real `publisher`, `repository`, `homepage`, and `bugs` URLs in `package.json`, and keep the version bumped.
-
 ## License
 
 MIT
