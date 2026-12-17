@@ -16,7 +16,7 @@ Muse VS Code connects your personal [Muse](https://muse.ai) agent to your live e
 
 No public ports. No code leaves your machine except to your own Muse. Every action that changes anything asks your permission first.
 
-> **Local-only project.** This extension is not published to the VS Code Marketplace. You build it from source and install the `.vsix` yourself — full instructions below. It takes about five minutes.
+> **Local-only project.** This extension is not published to the VS Code Marketplace. Every push to `main` automatically builds a `.vsix` and publishes it to [GitHub Releases](https://github.com/kaiumallimon/muse-vscode/releases) — just download and install. No building needed.
 
 ## Table of contents
 
@@ -24,7 +24,7 @@ No public ports. No code leaves your machine except to your own Muse. Every acti
 - [Features](#features)
 - [How it works](#how-it-works)
 - [Installation](#installation)
-  - [1. Build from source](#1-build-from-source)
+  - [1. Download the VSIX](#1-download-the-vsix)
   - [2. Install the extension](#2-install-the-extension)
   - [3. Install Tailscale](#3-install-tailscale)
   - [4. Expose the extension inside your tailnet](#4-expose-the-extension-inside-your-tailnet)
@@ -90,9 +90,14 @@ Your Muse can, in real time:
 
 ## Installation
 
-Everything is local: clone, build, package, install. No Marketplace account needed.
+No Marketplace account, no building. Download the packaged extension from GitHub Releases and install it locally.
 
-### 1. Build from source
+### 1. Download the VSIX
+
+Go to the [latest release](https://github.com/kaiumallimon/muse-vscode/releases/latest) and download `muse-vscode-<version>.vsix`. Every push to `main` builds and publishes a fresh release automatically, with notes from the [CHANGELOG](CHANGELOG.md).
+
+<details>
+<summary>Prefer to build it yourself?</summary>
 
 You need [Node.js](https://nodejs.org) 18+ and Git.
 
@@ -106,13 +111,15 @@ npx @vscode/vsce package --no-dependencies
 
 This produces `muse-vscode-<version>.vsix` in the project root. `npm test` compiles the TypeScript and runs the core safety tests (secrets blocklist, path guard, binary detection, search) — all 5 should pass before you package.
 
+</details>
+
 ### 2. Install the extension
 
 In VS Code:
 
 1. Open the **Extensions** view (`Ctrl+Shift+X`)
 2. Click the **`...`** menu at the top of the Extensions panel
-3. Choose **Install from VSIX...** and select the `.vsix` file you just built
+3. Choose **Install from VSIX...** and select the `.vsix` file you downloaded
 
 Or from a terminal:
 
@@ -165,13 +172,9 @@ Select code before asking to give Muse exact context — it can read your active
 
 ## Updating
 
-Pull the latest source, rebuild, and install over the top — settings and your auth token are preserved:
+Download the newest `.vsix` from [GitHub Releases](https://github.com/kaiumallimon/muse-vscode/releases/latest) and install it over the top — settings and your auth token are preserved:
 
 ```bash
-git pull
-npm install
-npm test
-npx @vscode/vsce package --no-dependencies
 code --install-extension muse-vscode-<version>.vsix
 ```
 
@@ -251,7 +254,7 @@ Use TypeScript 6 with `"moduleResolution": "node10"`, `"ignoreDeprecations": "6.
 ## FAQ
 
 **Why isn't this on the Marketplace?**
-It's a local-only project by design: you build it from source, read every line if you want, and install it yourself. No publisher account, no third-party distribution.
+It's a local-only project by design: releases are built automatically on GitHub and installed from a `.vsix` file. No publisher account, no third-party distribution — and the source is right here to read.
 
 **Is my code sent to a server?**
 Only to your own Muse, over your private Tailscale network, when it reads files to answer you. There is no third-party relay and no public endpoint.
@@ -271,7 +274,7 @@ Any one of: click the status-bar kill switch, regenerate the auth token, remove 
 ## Requirements
 
 - VS Code 1.90+
-- Node.js 18+ and Git (to build from source)
+- Node.js 18+ and Git (only if building from source)
 - [Tailscale](https://tailscale.com/download) on your PC
 - A Muse agent (Meta) to connect from the other side
 
