@@ -9,6 +9,22 @@ export interface WriteResult {
   bytes: number;
 }
 
+// Proposed content is served as a virtual read-only document, never an
+// untitled file — so closing the diff never prompts to save/discard.
+const proposedContents = new Map<string, string>();
+let providerRegistered = false;
+let counter = 0;
+
+function ensureProvider(): void {
+  if (providerRegistered) return;
+  providerRegistered = true;
+  vscode.workspace.registerTextDocumentContentProvider('muse-proposed', {
+    provideTextDocumentContent(uri: vscode.Uri): string {
+      return proposedContents.get(uri.query) ?? '';
+    },
+  });
+}
+
 /**
  * Propose a full-file write. Shows a diff in VS Code and applies only
  * after the user approves in a modal. Secrets blocklist and workspace
@@ -29,16 +45,18 @@ export async function proposeWrite(
   const exists = fs.existsSync(abs);
   const uri = vscode.Uri.file(abs);
 
-  // Diff: current content (or empty) vs proposed content.
+  ensureProvider();
+  const id = `${Date.now()}-${counter++}`;
+  proposedContents.set(id, content);
+  const proposedUri = vscode.Uri.parse(
+    `muse-proposed:${relPath.replace(/\\/g, '/')}?${id}`,
+  );
+
   const current = exists ? await vscode.workspace.openTextDocument(uri) : null;
-  const proposed = await vscode.workspace.openTextDocument({
-    content,
-    language: current?.languageId,
-  });
   await vscode.commands.executeCommand(
     'vscode.diff',
-    current?.uri ?? vscode.Uri.parse('untitled:empty'),
-    proposed.uri,
+    current?.uri ?? vscode.Uri.parse('muse-proposed:empty?empty'),
+    proposedUri,
     `Muse proposes: ${relPath}${exists ? '' : ' (new file)'}`,
   );
 
@@ -48,8 +66,6 @@ export async function proposeWrite(
     'Apply',
   );
 
-  // Always clean up the diff tab + untitled proposed document,
-  // whether applied or rejected, so nothing lingers for manual discard.
   const closeDiff = async () => {
     for (const group of vscode.window.tabGroups.all) {
       for (const tab of [...group.tabs]) {
@@ -57,13 +73,14 @@ export async function proposeWrite(
           | { modified?: vscode.Uri; uri?: vscode.Uri }
           | undefined;
         if (
-          input?.modified?.toString() === proposed.uri.toString() ||
-          input?.uri?.toString() === proposed.uri.toString()
+          input?.modified?.toString() === proposedUri.toString() ||
+          input?.uri?.toString() === proposedUri.toString()
         ) {
           await vscode.window.tabGroups.close(tab);
         }
       }
     }
+    proposedContents.delete(id);
   };
 
   if (choice !== 'Apply') {

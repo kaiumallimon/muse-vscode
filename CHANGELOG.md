@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.7.2] - 2026-12-17
+
+### Fixed
+
+- Proposed diffs now use a virtual read-only document instead of an untitled file, so closing after Apply/reject never prompts to save or discard.
+
 ## [0.7.1] - 2026-12-17
 
 ### Fixed
