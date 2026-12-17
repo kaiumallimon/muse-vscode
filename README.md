@@ -4,6 +4,13 @@
 
 # Muse VS Code
 
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license" /></a>
+  <a href="https://github.com/kaiumallimon/muse-vscode/actions/workflows/ci.yml"><img src="https://github.com/kaiumallimon/muse-vscode/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <img src="https://img.shields.io/badge/VS%20Code-1.90%2B-007ACC.svg" alt="VS Code 1.90+" />
+</p>
+
+
 **Your Muse, inside VS Code.**
 
 Muse VS Code connects your personal [Muse](https://muse.ai) agent to your live editor: open files, unsaved buffers, diagnostics, git state, approval-gated terminal commands, and diff-approved file writes — all over a private [Tailscale](https://tailscale.com) network.
