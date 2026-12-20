@@ -74,6 +74,7 @@ For long build sessions, Autopilot lets you pre-approve categories of actions:
 - **Terminal scope** — `safe-only` (default) autopilots only allowlisted build/test/read commands (`npm test`, `flutter analyze`, `git status`, …); `all` autopilots any non-destructive command
 - **Status-bar indicator** — bottom bar always shows whether Autopilot is on and which categories; click to toggle (turning on asks for confirmation)
 - **Audit log** — every autopiloted write/command is appended to `.muse-vscode/autopilot-audit.log` for later review
+- **Undo snapshots** — before every autopiloted write, the previous content is snapshotted to `.muse-vscode/snapshots/` (last 50 kept). **Undo Last Autopilot Write** rolls it back, even if the file was never committed
 
 **Never autopiloted, no exceptions:** destructive commands (`rm -rf`, `del /s`, force-push, `git reset --hard`, `format`, `shutdown`, …) always ask; `.env` and secret files are never read or written; and **`git add` / `git commit` / `git push` always require permission** — Autopilot is codebase-only, never GitHub.
 
@@ -213,6 +214,8 @@ These are the tools your Muse can call. Read tools run freely; action tools alwa
 | `run_terminal` | **approval** | Run a shell command in the workspace root; modal approval, timeout, exit code + stdout/stderr returned |
 | `propose_write` | **approval** | Create/replace a file; diff shown, applied only on **Apply** |
 | `edit_file` | **approval** | Patch an existing file with exact find-and-replace edits (each `oldText` must match exactly once); same diff/autopilot flow |
+| `propose_batch` | **approval** | Write several files as one unit (content or patch edits per file); validated up front, one modal for the whole batch when Autopilot is off |
+| `undo_last_write` | action | Roll back the most recent Autopilot write from its snapshot |
 
 ## Commands
 
@@ -226,6 +229,7 @@ Open the Command Palette (`Ctrl+Shift+P`) and type `Muse VS Code`:
 | `Muse VS Code: Regenerate Auth Token` | Rotate the token — reconnect Muse afterwards |
 | `Muse VS Code: Toggle Autopilot` | Turn Autopilot on/off (also the status-bar item) |
 | `Muse VS Code: Show Autopilot Audit Log` | Open `.muse-vscode/autopilot-audit.log` |
+| `Muse VS Code: Undo Last Autopilot Write` | Restore the snapshot taken before the last Autopilot write |
 
 ## Settings
 

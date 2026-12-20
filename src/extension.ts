@@ -4,7 +4,7 @@ import * as crypto from 'crypto';
 import * as fs from 'fs';
 import { execFile } from 'child_process';
 import { runTerminalCommand } from './terminal';
-import { editFile, proposeWrite } from './write';
+import { editFile, proposeBatch, proposeWrite, undoLastWrite } from './write';
 import { autopilotConfig } from './autopilot';
 import * as path from 'path';
 import {
@@ -127,6 +127,42 @@ const TOOLS: ToolDef[] = [
       },
       required: ['path', 'edits'],
     },
+  },
+  {
+    name: 'propose_batch',
+    description:
+      'Write several files as one unit. Each item has path plus content (create/replace) or edits (patch). All items validated before anything changes. Autopilot writes on: applies directly, each file snapshotted. Autopilot off: all diffs open, one modal approves the whole batch.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        files: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              path: { type: 'string' },
+              content: { type: 'string' },
+              edits: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: { oldText: { type: 'string' }, newText: { type: 'string' } },
+                  required: ['oldText', 'newText'],
+                },
+              },
+            },
+            required: ['path'],
+          },
+        },
+      },
+      required: ['files'],
+    },
+  },
+  {
+    name: 'undo_last_write',
+    description:
+      'Roll back the most recent autopiloted write from its snapshot. Restores previous content, or deletes the file if the write created it.',
+    inputSchema: { type: 'object', properties: {} },
   },
   {
     name: 'git_diff',
@@ -346,6 +382,29 @@ async function callTool(name: string, args: Record<string, unknown>): Promise<un
         }),
       );
     }
+    case 'propose_batch': {
+      const files = Array.isArray(args.files) ? args.files : [];
+      return proposeBatch(
+        root,
+        files.map((f) => {
+          const item = (f ?? {}) as Record<string, unknown>;
+          const edits = Array.isArray(item.edits)
+            ? item.edits.map((x) => {
+                const edit = (x ?? {}) as Record<string, unknown>;
+                return { oldText: String(edit.oldText ?? ''), newText: String(edit.newText ?? '') };
+              })
+            : undefined;
+          return {
+            path: String(item.path ?? ''),
+            content: typeof item.content === 'string' ? item.content : undefined,
+            edits,
+          };
+        }),
+      );
+    }
+    case 'undo_last_write': {
+      return undoLastWrite(root);
+    }
     default:
       fail(`Unknown tool: ${name}`);
   }
@@ -554,6 +613,16 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       } catch {
         void vscode.window.showInformationMessage('No autopilot audit log yet.');
       }
+    }),
+    vscode.commands.registerCommand('museVscode.undoLastWrite', async () => {
+      const roots = workspaceRoots();
+      if (roots.length === 0) return;
+      const result = await undoLastWrite(roots[0]);
+      void vscode.window.showInformationMessage(
+        result.undone
+          ? `Muse: undid last autopilot write to ${result.path}.`
+          : 'Muse: no autopilot snapshot to undo.',
+      );
     }),
     vscode.commands.registerCommand('museVscode.regenerateToken', async () => {
       const token = crypto.randomBytes(32).toString('hex');

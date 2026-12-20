@@ -31,6 +31,10 @@
       {
         "command": "museVscode.showAuditLog",
         "title": "Muse VS Code: Show Autopilot Audit Log"
+      },
+      {
+        "command": "museVscode.undoLastWrite",
+        "title": "Muse VS Code: Undo Last Autopilot Write"
       }
     ],
     "configuration": {
@@ -97,7 +101,7 @@
     "test": "npm run compile && node --test test/core.test.js test/autopilot.test.js test/patch.test.js",
     "watch": "tsc -watch -p ./"
   },
-  "version": "0.9.0",
+  "version": "0.10.0",
   "icon": "icon.png",
   "license": "MIT",
   "keywords": [

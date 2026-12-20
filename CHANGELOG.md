@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.10.0] - 2026-12-20
+
+### Added
+- **Undo last Autopilot write**: before every autopiloted write the previous content is snapshotted to `.muse-vscode/snapshots/` (last 50 kept). New **Undo Last Autopilot Write** command and `undo_last_write` tool restore it — or delete the file if the write created it — even when the file was never committed.
+- `propose_batch` tool: write several files as one unit (full content or patch edits per file). All items are validated before anything changes. With Autopilot writes on, files apply directly and each is snapshotted; with Autopilot off, every diff opens and one modal approves or rejects the whole batch.
+
 ## [0.9.0] - 2026-12-20
 
 ### Added
