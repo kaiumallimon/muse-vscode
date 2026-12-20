@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import * as fs from 'fs';
 import { isBlockedPath, resolveInsideWorkspace } from './core';
+import { autopilotWritesOn, auditLog } from './autopilot';
 
 export interface WriteResult {
   path: string;
@@ -44,6 +45,39 @@ export async function proposeWrite(
   }
   const exists = fs.existsSync(abs);
   const uri = vscode.Uri.file(abs);
+
+  // Autopilot writes: apply directly, no diff modal. Secrets stay blocked above.
+  if (autopilotWritesOn()) {
+    const current = exists ? await vscode.workspace.openTextDocument(uri) : null;
+    const edit = new vscode.WorkspaceEdit();
+    if (current) {
+      const full = new vscode.Range(
+        current.positionAt(0),
+        current.positionAt(current.getText().length),
+      );
+      edit.replace(uri, full, content);
+    } else {
+      edit.createFile(uri, { ignoreIfExists: false });
+      edit.insert(uri, new vscode.Position(0, 0), content);
+    }
+    const ok = await vscode.workspace.applyEdit(edit);
+    if (!ok) throw new Error('VS Code refused the edit.');
+    const doc = await vscode.workspace.openTextDocument(uri);
+    await doc.save();
+    await auditLog(root, {
+      action: 'write',
+      path: relPath,
+      created: !exists,
+      bytes: Buffer.byteLength(content, 'utf8'),
+      autopilot: true,
+    });
+    return {
+      path: relPath,
+      applied: true,
+      created: !exists,
+      bytes: Buffer.byteLength(content, 'utf8'),
+    };
+  }
 
   ensureProvider();
   const id = `${Date.now()}-${counter++}`;

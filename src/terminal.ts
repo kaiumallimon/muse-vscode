@@ -1,5 +1,12 @@
 import * as vscode from 'vscode';
 import { exec } from 'child_process';
+import {
+  autopilotConfig,
+  autopilotTerminalOn,
+  isDestructiveCommand,
+  isSafeCommand,
+  auditLog,
+} from './autopilot';
 
 let sessionAllowed = false;
 
@@ -36,9 +43,23 @@ export async function runTerminalCommand(
     throw new Error('Command blocked by muse-vscode safety list.');
   }
 
-  if (!sessionAllowed) {
+  // Autopilot: skip approval only within scope. Destructive commands and
+  // anything touching .env always ask, no exceptions.
+  const destructive = isDestructiveCommand(cmd);
+  let autopiloted = false;
+  if (!destructive && autopilotTerminalOn()) {
+    const scope = autopilotConfig().terminalScope;
+    if (scope === 'all' || isSafeCommand(cmd)) {
+      autopiloted = true;
+    }
+  }
+  if (autopiloted) {
+    await auditLog(root, { action: 'terminal', command: cmd, autopilot: true });
+  }
+
+  if (!autopiloted && (destructive || !sessionAllowed)) {
     const choice = await vscode.window.showWarningMessage(
-      `Kylian wants to run a terminal command:\n\n${cmd}\n\nin ${root}`,
+      `Kylian wants to run a terminal command${destructive ? ' (DESTRUCTIVE - always asks)' : ''}:\n\n${cmd}\n\nin ${root}`,
       { modal: true },
       'Run once',
       'Allow for this session',

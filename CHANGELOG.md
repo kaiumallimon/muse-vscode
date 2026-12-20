@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.8.1] - 2026-12-20
+
+### Fixed
+- Autopilot master setting renamed to `museVscode.autopilot.enabled` — a boolean `museVscode.autopilot` cannot coexist with nested `museVscode.autopilot.*` settings, which made VS Code refuse to write it ("not a registered configuration").
+
+## [0.8.0] - 2026-12-20
+
+### Added
+- **Autopilot mode** (off by default): master switch plus per-category toggles for file writes and terminal commands, so enabled categories skip permission prompts during long build sessions.
+- Terminal scope setting: `safe-only` (default, allowlisted build/test/read commands) or `all` non-destructive commands.
+- Status-bar Autopilot indicator showing on/off and enabled categories; click to toggle, with a confirmation modal when turning on.
+- Audit log: every autopiloted write/command is appended to `.muse-vscode/autopilot-audit.log`; new **Show Autopilot Audit Log** command.
+- Unit tests for Autopilot (defaults off, master-switch gating, destructive-command detection, safe-command allowlist) — 11 tests total.
+
+### Security
+- Destructive commands (`rm -rf`, `del /s`, force-push, `git reset --hard`, `format`, `shutdown`, …) always ask for permission and can never be autopiloted.
+- `.env` and secret files are never read or written, in any mode.
+- `git add` / `git commit` / `git push` always require permission — Autopilot is codebase-only, never GitHub.
+
 ## [0.7.2] - 2026-12-17
 
 ### Fixed

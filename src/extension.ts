@@ -5,6 +5,8 @@ import * as fs from 'fs';
 import { execFile } from 'child_process';
 import { runTerminalCommand } from './terminal';
 import { proposeWrite } from './write';
+import { autopilotConfig } from './autopilot';
+import * as path from 'path';
 import {
   EXCLUDE_GLOB,
   isBlockedPath,
@@ -19,6 +21,7 @@ const TOKEN_KEY = 'museVscode.authToken';
 
 let server: http.Server | undefined;
 let statusBar: vscode.StatusBarItem;
+let autopilotBar: vscode.StatusBarItem;
 let extensionContext: vscode.ExtensionContext;
 
 interface ToolDef {
@@ -415,6 +418,27 @@ function updateStatusBar(): void {
     statusBar.command = 'museVscode.start';
   }
   statusBar.show();
+  updateAutopilotBar();
+}
+
+function updateAutopilotBar(): void {
+  if (!autopilotBar) return;
+  const c = autopilotConfig();
+  if (c.master) {
+    const parts = [
+      c.writes ? 'writes' : null,
+      c.terminal ? `terminal:${c.terminalScope}` : null,
+    ].filter(Boolean);
+    autopilotBar.text = `$(zap) AUTOPILOT ON${parts.length ? ' (' + parts.join(', ') + ')' : ''}`;
+    autopilotBar.backgroundColor = new vscode.ThemeColor('statusBarItem.warningBackground');
+    autopilotBar.tooltip = 'Muse autopilot is ON. Destructive commands and .env still protected. Click to turn off.';
+  } else {
+    autopilotBar.text = '$(circle-slash) Autopilot off';
+    autopilotBar.backgroundColor = undefined;
+    autopilotBar.tooltip = 'Muse autopilot is off. Every write/command asks first. Click to turn on.';
+  }
+  autopilotBar.command = 'museVscode.toggleAutopilot';
+  autopilotBar.show();
 }
 
 async function startServer(): Promise<void> {
@@ -445,6 +469,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   extensionContext = context;
   statusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
   context.subscriptions.push(statusBar);
+  autopilotBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 99);
+  context.subscriptions.push(autopilotBar);
+  context.subscriptions.push(
+    vscode.workspace.onDidChangeConfiguration((e) => {
+      if (e.affectsConfiguration('museVscode')) updateStatusBar();
+    }),
+  );
 
   context.subscriptions.push(
     vscode.commands.registerCommand('museVscode.start', async () => {
@@ -464,6 +495,34 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         language: 'plaintext',
       });
       await vscode.window.showTextDocument(doc);
+    }),
+    vscode.commands.registerCommand('museVscode.toggleAutopilot', async () => {
+      const cfg = vscode.workspace.getConfiguration('museVscode');
+      const current = cfg.get<boolean>('autopilot.enabled') ?? false;
+      if (!current) {
+        const choice = await vscode.window.showWarningMessage(
+          'Turn Muse autopilot ON? Enabled categories (writes/terminal) will skip permission prompts. Destructive commands always ask and .env is never touched.',
+          { modal: true },
+          'Turn on',
+        );
+        if (choice !== 'Turn on') return;
+      }
+      await cfg.update('autopilot.enabled', !current, vscode.ConfigurationTarget.Global);
+      updateAutopilotBar();
+      void vscode.window.showInformationMessage(
+        `Muse autopilot ${!current ? 'ON' : 'off'}.`,
+      );
+    }),
+    vscode.commands.registerCommand('museVscode.showAuditLog', async () => {
+      const roots = workspaceRoots();
+      if (roots.length === 0) return;
+      const logPath = path.join(roots[0], '.muse-vscode', 'autopilot-audit.log');
+      try {
+        const doc = await vscode.workspace.openTextDocument(logPath);
+        await vscode.window.showTextDocument(doc);
+      } catch {
+        void vscode.window.showInformationMessage('No autopilot audit log yet.');
+      }
     }),
     vscode.commands.registerCommand('museVscode.regenerateToken', async () => {
       const token = crypto.randomBytes(32).toString('hex');

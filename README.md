@@ -14,7 +14,7 @@
 
 Muse VS Code connects your personal [Muse](https://muse.ai) agent to your live editor: open files, unsaved buffers, diagnostics, git state, approval-gated terminal commands, and diff-approved file writes — all over a private [Tailscale](https://tailscale.com) network.
 
-No public ports. No code leaves your machine except to your own Muse. Every action that changes anything asks your permission first.
+No public ports. No code leaves your machine except to your own Muse. Every action that changes anything asks your permission first — unless you explicitly turn on Autopilot (below).
 
 > **Local-only project.** This extension is not published to the VS Code Marketplace. Every push to `main` automatically builds a `.vsix` and publishes it to [GitHub Releases](https://github.com/kaiumallimon/muse-vscode/releases) — just download and install. No building needed.
 
@@ -66,6 +66,17 @@ Your Muse can, in real time:
 - **`run_terminal`** — Muse runs commands in your workspace root (tests, builds, git) only after a modal shows you the exact command. *Run once*, *Allow for this session*, or deny. Catastrophic commands (`format`, `del /s`, `shutdown`, `diskpart`, …) are blocked outright.
 - **`propose_write`** — Muse proposes a file change, VS Code opens a **side-by-side diff**, and a modal asks permission. Applied only if you click **Apply**. Every write, every time — no session bypass.
 
+### Autopilot (opt-in, off by default)
+
+For long build sessions, Autopilot lets you pre-approve categories of actions:
+
+- **Master switch + per-category toggles** — writes and terminal each have their own switch; nothing is autopiloted unless the master *and* the category are on
+- **Terminal scope** — `safe-only` (default) autopilots only allowlisted build/test/read commands (`npm test`, `flutter analyze`, `git status`, …); `all` autopilots any non-destructive command
+- **Status-bar indicator** — bottom bar always shows whether Autopilot is on and which categories; click to toggle (turning on asks for confirmation)
+- **Audit log** — every autopiloted write/command is appended to `.muse-vscode/autopilot-audit.log` for later review
+
+**Never autopiloted, no exceptions:** destructive commands (`rm -rf`, `del /s`, force-push, `git reset --hard`, `format`, `shutdown`, …) always ask; `.env` and secret files are never read or written; and **`git add` / `git commit` / `git push` always require permission** — Autopilot is codebase-only, never GitHub.
+
 ### Safety built in
 
 - **Secrets blocklist** — `.env` files (except `.env.example`), SSH keys, Android keystores, credential files, and `.ssh`/`.aws`/`.gnupg` paths are always refused, for reads *and* writes
@@ -109,7 +120,7 @@ npm test
 npx @vscode/vsce package --no-dependencies
 ```
 
-This produces `muse-vscode-<version>.vsix` in the project root. `npm test` compiles the TypeScript and runs the core safety tests (secrets blocklist, path guard, binary detection, search) — all 5 should pass before you package.
+This produces `muse-vscode-<version>.vsix` in the project root. `npm test` compiles the TypeScript and runs the unit tests (secrets blocklist, path guard, binary detection, search, plus Autopilot defaults, destructive/git-write blocking, and the safe-command allowlist) — all 11 should pass before you package.
 
 </details>
 
@@ -124,14 +135,14 @@ In VS Code:
 Or from a terminal:
 
 ```bash
-code --install-extension muse-vscode-0.7.0.vsix
+code --install-extension muse-vscode-0.8.1.vsix
 ```
 
 Open a project folder. The status bar should show **Muse VS Code :17321**. Verify the local server:
 
 ```powershell
 curl.exe http://127.0.0.1:17321/health
-# {"ok":true,"name":"muse-vscode","version":"0.7.0"}
+# {"ok":true,"name":"muse-vscode","version":"0.8.1"}
 ```
 
 > On PowerShell, use `curl.exe` — plain `curl` is an alias for `Invoke-WebRequest` with different output.
@@ -212,6 +223,8 @@ Open the Command Palette (`Ctrl+Shift+P`) and type `Muse VS Code`:
 | `Muse VS Code: Stop Server` | Stop it immediately (kill switch) |
 | `Muse VS Code: Show Auth Token` | Display the bearer token |
 | `Muse VS Code: Regenerate Auth Token` | Rotate the token — reconnect Muse afterwards |
+| `Muse VS Code: Toggle Autopilot` | Turn Autopilot on/off (also the status-bar item) |
+| `Muse VS Code: Show Autopilot Audit Log` | Open `.muse-vscode/autopilot-audit.log` |
 
 ## Settings
 
@@ -220,13 +233,17 @@ Open the Command Palette (`Ctrl+Shift+P`) and type `Muse VS Code`:
 | `museVscode.port` | `17321` | Local port the server listens on (127.0.0.1 only) |
 | `museVscode.autoStart` | `true` | Start the server when VS Code opens |
 | `museVscode.maxFileBytes` | `262144` | Maximum bytes returned by `read_file` |
+| `museVscode.autopilot.enabled` | `false` | Master switch for Autopilot |
+| `museVscode.autopilot.writes` | `false` | Autopilot file writes (no diff modal) |
+| `museVscode.autopilot.terminal` | `false` | Autopilot terminal commands |
+| `museVscode.autopilot.terminalScope` | `safe-only` | `safe-only` allowlist or `all` non-destructive commands |
 
 ## Security model
 
 - **Localhost only.** The server never binds a public interface. Tailscale Serve is the only way in, and only from your tailnet.
 - **You approve the device.** Your Muse cannot join your network without your explicit approval, and you can revoke it anytime.
 - **Bearer token on every request**, stored in VS Code SecretStorage; rotate it anytime with the regenerate command.
-- **Reads are free, writes ask.** Code-reading tools cannot modify anything. `run_terminal` and `propose_write` require your modal approval — writes every single time, with a diff.
+- **Reads are free, writes ask.** Code-reading tools cannot modify anything. `run_terminal` and `propose_write` require your modal approval — writes every single time, with a diff. The only exception is Autopilot, which is off by default, scoped per category, visible in the status bar, and audit-logged; destructive commands, secret files, and `git add`/`commit`/`push` are excluded from it unconditionally.
 - **Secrets blocklist.** `.env*` (except example/sample/template), `.npmrc`, `.netrc`, SSH/private keys, Android keystores, `key.properties`, credential files, and `.ssh`/`.aws`/`.gnupg` paths are always refused.
 - **Path traversal guard.** Absolute paths and `../` escapes outside the workspace are rejected; binary files are refused.
 - **Kill switch.** Status-bar click stops the server instantly. Removing the device in Tailscale or regenerating the token revokes access completely.
@@ -260,7 +277,7 @@ It's a local-only project by design: releases are built automatically on GitHub 
 Only to your own Muse, over your private Tailscale network, when it reads files to answer you. There is no third-party relay and no public endpoint.
 
 **Can Muse change my code without asking?**
-No. File writes show a diff and need your **Apply** click, every time. Terminal commands need modal approval. Reads never modify anything.
+Only if you turn on Autopilot, and only for the categories you enable. By default: no — file writes show a diff and need your **Apply** click every time, terminal commands need modal approval, and reads never modify anything. Even with Autopilot on, destructive commands, `.env`/secret files, and `git add`/`commit`/`push` always ask.
 
 **What if my PC is asleep or VS Code is closed?**
 The bridge is simply unreachable until you wake the PC and open VS Code. Nothing breaks.

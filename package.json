@@ -23,6 +23,14 @@
       {
         "command": "museVscode.regenerateToken",
         "title": "Muse VS Code: Regenerate Auth Token"
+      },
+      {
+        "command": "museVscode.toggleAutopilot",
+        "title": "Muse VS Code: Toggle Autopilot"
+      },
+      {
+        "command": "museVscode.showAuditLog",
+        "title": "Muse VS Code: Show Autopilot Audit Log"
       }
     ],
     "configuration": {
@@ -41,6 +49,30 @@
           "default": 17321,
           "description": "Local port the bridge server listens on (127.0.0.1 only).",
           "type": "number"
+        },
+        "museVscode.autopilot.writes": {
+          "default": false,
+          "description": "Autopilot: apply file writes without the diff approval modal. Secret files are always blocked.",
+          "type": "boolean"
+        },
+        "museVscode.autopilot.terminal": {
+          "default": false,
+          "description": "Autopilot: run terminal commands without approval, within the terminal scope. Destructive commands always ask.",
+          "type": "boolean"
+        },
+        "museVscode.autopilot.terminalScope": {
+          "default": "safe-only",
+          "description": "Autopilot terminal scope. safe-only = allowlisted commands only; all = any non-destructive command.",
+          "enum": [
+            "safe-only",
+            "all"
+          ],
+          "type": "string"
+        },
+        "museVscode.autopilot.enabled": {
+          "default": false,
+          "description": "Master switch. When on, enabled autopilot categories skip permission prompts. Destructive commands and secret files always ask / stay blocked.",
+          "type": "boolean"
         }
       },
       "title": "Muse VS Code"
@@ -62,10 +94,10 @@
   "scripts": {
     "compile": "tsc -p ./",
     "package": "npx @vscode/vsce package --no-dependencies",
-    "test": "npm run compile && node --test test/core.test.js",
+    "test": "npm run compile && node --test test/core.test.js test/autopilot.test.js",
     "watch": "tsc -watch -p ./"
   },
-  "version": "0.7.2",
+  "version": "0.8.1",
   "icon": "icon.png",
   "license": "MIT",
   "keywords": [
