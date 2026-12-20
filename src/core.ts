@@ -101,3 +101,39 @@ export function searchInText(
   }
   return hits;
 }
+export interface PatchEdit {
+  oldText: string;
+  newText: string;
+}
+
+/**
+ * Apply find-and-replace patch edits sequentially. Each oldText must
+ * occur exactly once in the current text — zero or multiple matches
+ * throw, so a patch can never silently hit the wrong place.
+ */
+export function applyPatchEdits(content: string, edits: PatchEdit[]): string {
+  if (!Array.isArray(edits) || edits.length === 0) {
+    throw new Error('edits must be a non-empty array.');
+  }
+  let result = content;
+  for (let i = 0; i < edits.length; i++) {
+    const { oldText, newText } = edits[i];
+    if (typeof oldText !== 'string' || oldText.length === 0) {
+      throw new Error(`Edit ${i + 1}: oldText must be a non-empty string.`);
+    }
+    if (typeof newText !== 'string') {
+      throw new Error(`Edit ${i + 1}: newText must be a string.`);
+    }
+    const first = result.indexOf(oldText);
+    if (first === -1) {
+      throw new Error(`Edit ${i + 1}: oldText not found in file.`);
+    }
+    if (result.indexOf(oldText, first + 1) !== -1) {
+      throw new Error(
+        `Edit ${i + 1}: oldText matches multiple places. Include more surrounding context to make it unique.`,
+      );
+    }
+    result = result.slice(0, first) + newText + result.slice(first + oldText.length);
+  }
+  return result;
+}

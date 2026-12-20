@@ -94,10 +94,10 @@
   "scripts": {
     "compile": "tsc -p ./",
     "package": "npx @vscode/vsce package --no-dependencies",
-    "test": "npm run compile && node --test test/core.test.js test/autopilot.test.js",
+    "test": "npm run compile && node --test test/core.test.js test/autopilot.test.js test/patch.test.js",
     "watch": "tsc -watch -p ./"
   },
-  "version": "0.8.1",
+  "version": "0.9.0",
   "icon": "icon.png",
   "license": "MIT",
   "keywords": [

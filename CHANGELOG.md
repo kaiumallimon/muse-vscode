@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.9.0] - 2026-12-20
+
+### Added
+- `edit_file` tool: patch an existing file with exact find-and-replace edits instead of rewriting the whole file. Each `oldText` must occur exactly once — zero or multiple matches are rejected with an error, so a patch can never silently hit the wrong place. Goes through the same diff-approval / autopilot-writes flow and secrets blocklist as `propose_write`.
+- Unit tests for patch edits (unique match, sequential edits, missing/ambiguous match rejection) — 16 tests total.
+
 ## [0.8.1] - 2026-12-20
 
 ### Fixed

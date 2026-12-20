@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import * as fs from 'fs';
-import { isBlockedPath, resolveInsideWorkspace } from './core';
+import { applyPatchEdits, isBlockedPath, PatchEdit, resolveInsideWorkspace } from './core';
 import { autopilotWritesOn, auditLog } from './autopilot';
 
 export interface WriteResult {
@@ -144,4 +144,30 @@ export async function proposeWrite(
     created: !exists,
     bytes: Buffer.byteLength(content, 'utf8'),
   };
+}
+
+/**
+ * Patch edit: apply exact find-and-replace edits to an existing file.
+ * Each oldText must match exactly once. The result goes through the
+ * same diff-approval / autopilot flow as proposeWrite.
+ */
+export async function editFile(
+  root: string,
+  relPath: string,
+  edits: PatchEdit[],
+): Promise<WriteResult & { edits: number }> {
+  if (isBlockedPath(relPath)) {
+    throw new Error(`Path is blocked by the secrets policy: ${relPath}`);
+  }
+  const abs = resolveInsideWorkspace(root, relPath);
+  if (!abs) {
+    throw new Error(`Path escapes the workspace: ${relPath}`);
+  }
+  if (!fs.existsSync(abs)) {
+    throw new Error(`File does not exist: ${relPath}. Use propose_write to create it.`);
+  }
+  const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(abs));
+  const updated = applyPatchEdits(doc.getText(), edits);
+  const result = await proposeWrite(root, relPath, updated);
+  return { ...result, edits: edits.length };
 }

@@ -4,7 +4,7 @@ import * as crypto from 'crypto';
 import * as fs from 'fs';
 import { execFile } from 'child_process';
 import { runTerminalCommand } from './terminal';
-import { proposeWrite } from './write';
+import { editFile, proposeWrite } from './write';
 import { autopilotConfig } from './autopilot';
 import * as path from 'path';
 import {
@@ -106,6 +106,26 @@ const TOOLS: ToolDef[] = [
       type: 'object',
       properties: { path: { type: 'string' }, content: { type: 'string' } },
       required: ['path', 'content'],
+    },
+  },
+  {
+    name: 'edit_file',
+    description:
+      'Patch an existing file with exact find-and-replace edits. Each oldText must occur exactly once (include surrounding context to disambiguate). Shows a diff in VS Code; applied only after user approval, or directly under autopilot writes. Secrets blocklist applies.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        path: { type: 'string' },
+        edits: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: { oldText: { type: 'string' }, newText: { type: 'string' } },
+            required: ['oldText', 'newText'],
+          },
+        },
+      },
+      required: ['path', 'edits'],
     },
   },
   {
@@ -314,6 +334,17 @@ async function callTool(name: string, args: Record<string, unknown>): Promise<un
     }
     case 'propose_write': {
       return proposeWrite(root, String(args.path ?? ''), String(args.content ?? ''));
+    }
+    case 'edit_file': {
+      const edits = Array.isArray(args.edits) ? args.edits : [];
+      return editFile(
+        root,
+        String(args.path ?? ''),
+        edits.map((e) => {
+          const edit = (e ?? {}) as Record<string, unknown>;
+          return { oldText: String(edit.oldText ?? ''), newText: String(edit.newText ?? '') };
+        }),
+      );
     }
     default:
       fail(`Unknown tool: ${name}`);

@@ -120,7 +120,7 @@ npm test
 npx @vscode/vsce package --no-dependencies
 ```
 
-This produces `muse-vscode-<version>.vsix` in the project root. `npm test` compiles the TypeScript and runs the unit tests (secrets blocklist, path guard, binary detection, search, plus Autopilot defaults, destructive/git-write blocking, and the safe-command allowlist) — all 11 should pass before you package.
+This produces `muse-vscode-<version>.vsix` in the project root. `npm test` compiles the TypeScript and runs the unit tests (secrets blocklist, path guard, binary detection, search, plus Autopilot defaults, destructive/git-write blocking, and the safe-command allowlist) — all 16 should pass before you package.
 
 </details>
 
@@ -212,6 +212,7 @@ These are the tools your Muse can call. Read tools run freely; action tools alwa
 | `git_diff` | read | Uncommitted (or staged) diff, optionally per file |
 | `run_terminal` | **approval** | Run a shell command in the workspace root; modal approval, timeout, exit code + stdout/stderr returned |
 | `propose_write` | **approval** | Create/replace a file; diff shown, applied only on **Apply** |
+| `edit_file` | **approval** | Patch an existing file with exact find-and-replace edits (each `oldText` must match exactly once); same diff/autopilot flow |
 
 ## Commands
 

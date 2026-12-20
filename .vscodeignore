@@ -6,3 +6,5 @@ tsconfig.json
 **/*.ts
 .github/**
 .gitignore
+
+.muse-vscode/**
