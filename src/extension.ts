@@ -5,6 +5,7 @@ import * as fs from 'fs';
 import { execFile } from 'child_process';
 import { runTerminalCommand } from './terminal';
 import { editFile, proposeBatch, proposeWrite, undoLastWrite } from './write';
+import { deleteFile, renameFile } from './fileops';
 import { autopilotConfig } from './autopilot';
 import * as path from 'path';
 import {
@@ -163,6 +164,40 @@ const TOOLS: ToolDef[] = [
     description:
       'Roll back the most recent autopiloted write from its snapshot. Restores previous content, or deletes the file if the write created it.',
     inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'rename_file',
+    description:
+      'Rename or move a file inside the workspace. Runs VS Code file-operation participants so imports update. Autopilot writes on: applies directly (snapshotted, undo twice reverses). Off: modal approval.',
+    inputSchema: {
+      type: 'object',
+      properties: { from: { type: 'string' }, to: { type: 'string' } },
+      required: ['from', 'to'],
+    },
+  },
+  {
+    name: 'delete_file',
+    description:
+      'Delete a file to the OS trash (never permanent). Autopilot writes on: applies directly (snapshotted, undo restores). Off: modal approval.',
+    inputSchema: {
+      type: 'object',
+      properties: { path: { type: 'string' } },
+      required: ['path'],
+    },
+  },
+  {
+    name: 'open_file',
+    description:
+      'Open a file in the editor and jump to a line/column, centered. For pointing the user at exact code.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        path: { type: 'string' },
+        line: { type: 'number' },
+        column: { type: 'number' },
+      },
+      required: ['path'],
+    },
   },
   {
     name: 'git_diff',
@@ -404,6 +439,34 @@ async function callTool(name: string, args: Record<string, unknown>): Promise<un
     }
     case 'undo_last_write': {
       return undoLastWrite(root);
+    }
+    case 'rename_file': {
+      const from = String(args.from ?? '');
+      const to = String(args.to ?? '');
+      if (!from || !to) fail('from and to are required.');
+      return renameFile(root, from, to);
+    }
+    case 'delete_file': {
+      const relPath = String(args.path ?? '');
+      if (!relPath) fail('path is required.');
+      return deleteFile(root, relPath);
+    }
+    case 'open_file': {
+      const relPath = String(args.path ?? '');
+      if (!relPath) fail('path is required.');
+      if (isBlockedPath(relPath)) fail(`Path is blocked by the secrets policy: ${relPath}`);
+      const abs = resolveInsideWorkspace(root, relPath);
+      if (!abs) fail(`Path escapes the workspace: ${relPath}`);
+      const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(abs as string));
+      const line = Math.max(1, Number(args.line ?? 1));
+      const column = Math.max(1, Number(args.column ?? 1));
+      const pos = new vscode.Position(line - 1, column - 1);
+      const editor = await vscode.window.showTextDocument(doc, {
+        selection: new vscode.Range(pos, pos),
+        preserveFocus: false,
+      });
+      editor.revealRange(new vscode.Range(pos, pos), vscode.TextEditorRevealType.InCenter);
+      return { opened: relPath, line, column };
     }
     default:
       fail(`Unknown tool: ${name}`);

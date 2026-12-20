@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.0
+
+- `rename_file` / `delete_file` tools: rename/move with import updates via VS Code file-operation participants; delete goes to trash. Autopilot-aware, snapshotted for undo, modal approval when autopilot is off.
+- Diagnostics after write: `propose_write` and `edit_file` results now include the file's current errors/warnings, so breakage is visible immediately.
+- `open_file` tool: open a file in the editor and jump to a line/column, centered.
+
 ## [0.10.0] - 2026-12-20
 
 ### Added

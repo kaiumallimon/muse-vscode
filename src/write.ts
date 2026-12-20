@@ -4,11 +4,31 @@ import * as path from 'path';
 import { applyPatchEdits, isBlockedPath, PatchEdit, resolveInsideWorkspace } from './core';
 import { autopilotWritesOn, auditLog } from './autopilot';
 
+export interface FileDiagnostic {
+  severity: 'error' | 'warning' | 'info' | 'hint';
+  message: string;
+  line: number;
+  column: number;
+}
+
 export interface WriteResult {
   path: string;
   applied: boolean;
   created: boolean;
   bytes: number;
+  diagnostics?: FileDiagnostic[];
+}
+
+/** Diagnostics for a file right after a write, so breakage is visible immediately. */
+export async function diagnosticsFor(abs: string): Promise<FileDiagnostic[]> {
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  const names = ['error', 'warning', 'info', 'hint'] as const;
+  return vscode.languages.getDiagnostics(vscode.Uri.file(abs)).map((d) => ({
+    severity: names[d.severity] ?? 'info',
+    message: d.message,
+    line: d.range.start.line + 1,
+    column: d.range.start.character + 1,
+  }));
 }
 
 // Proposed content is served as a virtual read-only document, never an
@@ -49,7 +69,7 @@ function snapshotDir(root: string): string {
   return path.join(root, '.muse-vscode', 'snapshots');
 }
 
-async function snapshot(root: string, relPath: string, abs: string): Promise<void> {
+export async function snapshotFile(root: string, relPath: string, abs: string): Promise<void> {
   const dir = snapshotDir(root);
   await fs.promises.mkdir(dir, { recursive: true });
   const existed = fs.existsSync(abs);
@@ -174,7 +194,7 @@ export async function proposeWrite(
 
   // Autopilot writes: snapshot, apply directly, no diff modal.
   if (autopilotWritesOn()) {
-    await snapshot(root, relPath, abs);
+    await snapshotFile(root, relPath, abs);
     const created = await applyContent(abs, content);
     await auditLog(root, {
       action: 'write',
@@ -183,7 +203,13 @@ export async function proposeWrite(
       bytes: Buffer.byteLength(content, 'utf8'),
       autopilot: true,
     });
-    return { path: relPath, applied: true, created, bytes: Buffer.byteLength(content, 'utf8') };
+    return {
+      path: relPath,
+      applied: true,
+      created,
+      bytes: Buffer.byteLength(content, 'utf8'),
+      diagnostics: await diagnosticsFor(abs),
+    };
   }
 
   const id = await openDiff(relPath, abs, content);
@@ -198,7 +224,13 @@ export async function proposeWrite(
   }
   const created = await applyContent(abs, content);
   await closeDiffs([id]);
-  return { path: relPath, applied: true, created, bytes: Buffer.byteLength(content, 'utf8') };
+  return {
+      path: relPath,
+      applied: true,
+      created,
+      bytes: Buffer.byteLength(content, 'utf8'),
+      diagnostics: await diagnosticsFor(abs),
+    };
 }
 
 /**
@@ -291,7 +323,7 @@ export async function proposeBatch(
 
   const results: WriteResult[] = [];
   for (const p of prepared) {
-    await snapshot(root, p.relPath, p.abs);
+    await snapshotFile(root, p.relPath, p.abs);
     const created = await applyContent(p.abs, p.content);
     results.push({
       path: p.relPath,
