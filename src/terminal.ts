@@ -59,7 +59,7 @@ export async function runTerminalCommand(
 
   if (!autopiloted && (destructive || !sessionAllowed)) {
     const choice = await vscode.window.showWarningMessage(
-      `Kylian wants to run a terminal command${destructive ? ' (DESTRUCTIVE - always asks)' : ''}:\n\n${cmd}\n\nin ${root}`,
+      `Muse wants to run a terminal command${destructive ? ' (DESTRUCTIVE - always asks)' : ''}:\n\n${cmd}\n\nin ${root}`,
       { modal: true },
       'Run once',
       'Allow for this session',
