@@ -167,3 +167,4 @@ export async function runTests(root:string,command?:string){
     child.on('error',(e)=>{clearTimeout(timer);resolve({command:cmd,exitCode:-1,success:false,output:String(e)});});
   });
 }
+

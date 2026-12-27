@@ -127,6 +127,36 @@ export async function undoLastWrite(root: string): Promise<UndoResult> {
 
 // --- Applying content ------------------------------------------------------
 
+
+const visualDeco=vscode.window.createTextEditorDecorationType({backgroundColor:'rgba(249,115,22,0.25)',isWholeLine:true,after:{contentText:'  Muse is writing',color:'#f97316'}});
+async function visualBefore(abs:string,content:string){
+  try{
+    const exists=fs.existsSync(abs); let line=0;
+    if(exists){const cur=(await vscode.workspace.openTextDocument(vscode.Uri.file(abs))).getText();
+      const a=cur.split('\n'),b=content.split('\n');
+      while(line<a.length&&line<b.length&&a[line]===b[line]) line++;}
+    if(!exists){await fs.promises.mkdir(path.dirname(abs),{recursive:true}); await fs.promises.writeFile(abs,'','utf8');}
+    const doc=await vscode.workspace.openTextDocument(vscode.Uri.file(abs));
+    const ed=await vscode.window.showTextDocument(doc,{preview:false,preserveFocus:false});
+    const ln=Math.max(0,Math.min(line,doc.lineCount-1));
+    const range=new vscode.Range(ln,0,ln,doc.lineAt(ln).text.length);
+    ed.selection=new vscode.Selection(ln,0,ln,0);
+    ed.revealRange(range,vscode.TextEditorRevealType.InCenter);
+    ed.setDecorations(visualDeco,[range]);
+    await new Promise(r=>setTimeout(r,900));
+    return ed;
+  }catch{return undefined;}
+}
+async function visualAfter(ed:vscode.TextEditor|undefined){
+  if(!ed) return;
+  try{ed.setDecorations(visualDeco,[]); await new Promise(r=>setTimeout(r,700));
+    const uri=ed.document.uri.toString();
+    for(const g of vscode.window.tabGroups.all) for(const tab of [...g.tabs]){
+      const inp=tab.input as vscode.TabInputText|undefined;
+      if(inp&&inp.uri&&inp.uri.toString()===uri) await vscode.window.tabGroups.close(tab);}}
+  catch{}
+}
+
 async function applyContent(abs: string, content: string): Promise<boolean> {
   const uri = vscode.Uri.file(abs);
   const exists = fs.existsSync(abs);
@@ -195,7 +225,7 @@ export async function proposeWrite(
   // Autopilot writes: snapshot, apply directly, no diff modal.
   if (autopilotWritesOn()) {
     await snapshotFile(root, relPath, abs);
-    const created = await applyContent(abs, content);
+    const _ved=await visualBefore(abs,content); const created = await applyContent(abs, content); await visualAfter(_ved);
     await auditLog(root, {
       action: 'write',
       path: relPath,
@@ -222,7 +252,7 @@ export async function proposeWrite(
     await closeDiffs([id]);
     return { path: relPath, applied: false, created: false, bytes: 0 };
   }
-  const created = await applyContent(abs, content);
+  const _ved=await visualBefore(abs,content); const created = await applyContent(abs, content); await visualAfter(_ved);
   await closeDiffs([id]);
   return {
       path: relPath,
@@ -309,7 +339,7 @@ export async function proposeBatch(
     }
     const results: WriteResult[] = [];
     for (const p of prepared) {
-      const created = await applyContent(p.abs, p.content);
+      const _ved=await visualBefore(p.abs,p.content); const created = await applyContent(p.abs, p.content); await visualAfter(_ved);
       results.push({
         path: p.relPath,
         applied: true,
@@ -324,7 +354,7 @@ export async function proposeBatch(
   const results: WriteResult[] = [];
   for (const p of prepared) {
     await snapshotFile(root, p.relPath, p.abs);
-    const created = await applyContent(p.abs, p.content);
+    const _ved=await visualBefore(p.abs,p.content); const created = await applyContent(p.abs, p.content); await visualAfter(_ved);
     results.push({
       path: p.relPath,
       applied: true,
