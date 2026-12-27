@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.23.1 - 2026-12-27
+
+### Fixed
+- Security: `run_tests` now goes through the same safety gate as `run_terminal` (hard blocklist, destructive-command detection, autopilot scope, session approval) for both custom and auto-detected commands. Previously a custom test command was passed straight to the shell with no approval, so destructive commands and git push could run through it even with autopilot off. The gate is now shared by `run_terminal`, `start_job`, and `run_tests`.
+
 ## 0.23.0 - 2026-12-27
 
 ### Changed
@@ -86,11 +91,6 @@
 - Diagnostics after write: `propose_write` and `edit_file` results now include the file's current errors/warnings, so breakage is visible immediately.
 - `open_file` tool: open a file in the editor and jump to a line/column, centered.
 
-## [0.23.1] - 2026-12-27
-
-### Fixed
-
-- Security: `run_tests` now goes through the same safety gate as `run_terminal` (hard blocklist, destructive-command detection, autopilot scope, session approval) for both custom and auto-detected commands. Previously a custom test command was passed straight to the shell with no approval, so destructive commands and git push could run through it even with autopilot off. The gate is now shared by `run_terminal`, `start_job`, and `run_tests`.
 
 ## [0.10.0] - 2026-12-20
 
