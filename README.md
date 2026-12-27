@@ -66,6 +66,19 @@ Your Muse can, in real time:
 - **`run_terminal`** — Muse runs commands in your workspace root (tests, builds, git) only after a modal shows you the exact command. *Run once*, *Allow for this session*, or deny. Catastrophic commands (`format`, `del /s`, `shutdown`, `diskpart`, …) are blocked outright.
 - **`propose_write`** — Muse proposes a file change, VS Code opens a **side-by-side diff**, and a modal asks permission. Applied only if you click **Apply**. Every write, every time — no session bypass.
 
+
+### Editor intelligence and visible work
+
+- **Navigation** — go to definition, find references, rename a symbol across files (with approval), and list/apply VS Code quick fixes at a position
+- **Workspace symbols** — find function/class definitions by name through the language server
+- **Selection context** — active file, cursor, selected text, and surrounding lines
+- **Format document** — run the file's language formatter and save
+- **Search and replace** — preview exact-text matches across the workspace (files, counts, lines), then apply only after modal approval
+- **Test runner** — auto-detects npm, Flutter, pytest, or Cargo tests and returns exit code, pass/fail counts, and output
+- **Visible terminal jobs** — long-running commands stream live in a "Muse job-N" terminal you can watch and stop
+- **File watching** — created/changed/deleted/saved events are recorded so Muse can check what you changed before editing
+- **Visual write** — every write opens the file, jumps to the changed line, shows removed lines in red and added lines in green, saves, then closes the tab
+
 ### Autopilot (opt-in, off by default)
 
 For long build sessions, Autopilot lets you pre-approve categories of actions:
@@ -73,7 +86,7 @@ For long build sessions, Autopilot lets you pre-approve categories of actions:
 - **Master switch + per-category toggles** — writes and terminal each have their own switch; nothing is autopiloted unless the master *and* the category are on
 - **Terminal scope** — `safe-only` (default) autopilots only allowlisted build/test/read commands (`npm test`, `flutter analyze`, `git status`, …); `all` autopilots any non-destructive command
 - **Status-bar indicator** — bottom bar always shows whether Autopilot is on and which categories; click to toggle (turning on asks for confirmation)
-- **Audit log** — every autopiloted write/command is appended to `.muse-vscode/autopilot-audit.log` for later review
+- **Audit log** — every tool call is appended, redacted, to `.muse-vscode/autopilot-audit.log` for later review; the viewer formats entries into readable lines
 - **Undo snapshots** — before every autopiloted write, the previous content is snapshotted to `.muse-vscode/snapshots/` (last 50 kept). **Undo Last Autopilot Write** rolls it back, even if the file was never committed
 
 **Never autopiloted, no exceptions:** destructive commands (`rm -rf`, `del /s`, force-push, `git reset --hard`, `format`, `shutdown`, …) always ask; `.env` and secret files are never read or written; and **`git add` / `git commit` / `git push` always require permission** — Autopilot is codebase-only, never GitHub.
@@ -216,6 +229,19 @@ These are the tools your Muse can call. Read tools run freely; action tools alwa
 | `edit_file` | **approval** | Patch an existing file with exact find-and-replace edits (each `oldText` must match exactly once); same diff/autopilot flow |
 | `propose_batch` | **approval** | Write several files as one unit (content or patch edits per file); validated up front, one modal for the whole batch when Autopilot is off |
 | `undo_last_write` | action | Roll back the most recent Autopilot write from its snapshot |
+| `rename_file` / `delete_file` | **approval** | Rename/move with import updates; delete goes to trash |
+| `open_file` | action | Open a file and jump to a line/column |
+| `start_job` / `job_status` / `list_jobs` / `kill_job` | **approval** | Visible long-running terminal jobs with live output |
+| `go_definition` / `find_references` | read | Language-server navigation from a position |
+| `rename_symbol` | **approval** | Rename a symbol across files after modal approval |
+| `list_code_actions` / `apply_code_action` | read / **approval** | List quick fixes at a position; apply one by exact title |
+| `get_audit_log` | read | Recent redacted audit-log entries |
+| `recent_changes` | read | File created/changed/deleted/saved feed |
+| `selection_context` | read | Active file, cursor, selection, surrounding lines |
+| `format_document` | action | Format a file with its language formatter and save |
+| `workspace_symbols` | read | Find definitions by name across the workspace |
+| `search_replace_preview` / `search_replace_apply` | read / **approval** | Preview exact-text replace, then apply after approval |
+| `run_tests` | action | Auto-detect and run project tests; pass/fail returned |
 
 ## Commands
 
