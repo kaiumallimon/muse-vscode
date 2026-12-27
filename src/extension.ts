@@ -7,7 +7,7 @@ import { runTerminalCommand, startJob, jobStatus, listJobs, killJob } from './te
 import { editFile, proposeBatch, proposeWrite, undoLastWrite } from './write';
 import { deleteFile, renameFile } from './fileops';
 import { goDefinition, findReferences, renameSymbol } from './navigation';
-import { autopilotConfig } from './autopilot';
+import { autopilotConfig, auditLog } from './autopilot';
 import * as path from 'path';
 import {
   EXCLUDE_GLOB,
@@ -107,6 +107,7 @@ const TOOLS: ToolDef[] = [
   { name: 'go_definition', description: 'Go to definition of symbol at path/line/column via language server.', inputSchema: { type: 'object', properties: { path: { type: 'string' }, line: { type: 'number' }, column: { type: 'number' } }, required: ['path','line','column'] } },
   { name: 'find_references', description: 'Find all references to symbol at path/line/column via language server.', inputSchema: { type: 'object', properties: { path: { type: 'string' }, line: { type: 'number' }, column: { type: 'number' } }, required: ['path','line','column'] } },
   { name: 'rename_symbol', description: 'Rename symbol across workspace via language server. Asks user approval modal.', inputSchema: { type: 'object', properties: { path: { type: 'string' }, line: { type: 'number' }, column: { type: 'number' }, newName: { type: 'string' } }, required: ['path','line','column','newName'] } },
+  { name: 'get_audit_log', description: 'Last N audit entries, redacted.', inputSchema: { type: 'object', properties: { limit: { type: 'number' } } } },
   {
     name: 'propose_write',
     description:
@@ -235,12 +236,24 @@ function runGit(root: string, args: string[]): Promise<string> {
   });
 }
 
+
+// Audit every tool call, redacted: names and paths only, never content.
+function auditSummary(name:string,args:Record<string,unknown>):Record<string,unknown>{
+  const out:Record<string,unknown>={action:'tool',tool:name};
+  for(const k of ['path','from','to','command','newName','id','glob','query']){
+    if(typeof args[k]==='string') out[k]=(args[k] as string).slice(0,300);
+  }
+  if(Array.isArray(args.files)) out.files=(args.files as any[]).map(f=>String(f?.path??''));
+  return out;
+}
+
 async function callTool(name: string, args: Record<string, unknown>): Promise<unknown> {
   const roots = workspaceRoots();
   if (roots.length === 0) {
     fail('No workspace folder is open in VS Code.');
   }
   const root = roots[0];
+  void auditLog(root, auditSummary(name, args));
 
   switch (name) {
     case 'workspace_info': {
@@ -418,6 +431,15 @@ async function callTool(name: string, args: Record<string, unknown>): Promise<un
     case 'go_definition': return goDefinition(root,String(args.path??''),Number(args.line??1),Number(args.column??1));
     case 'find_references': return findReferences(root,String(args.path??''),Number(args.line??1),Number(args.column??1));
     case 'rename_symbol': return renameSymbol(root,String(args.path??''),Number(args.line??1),Number(args.column??1),String(args.newName??''));
+
+    case 'get_audit_log': {
+      const limit=Math.min(Number(args.limit)||50,500);
+      try{
+        const raw=await fs.promises.readFile(path.join(root,'.muse-vscode','autopilot-audit.log'),'utf8');
+        const lines=raw.trim().split('\n').filter(Boolean);
+        return {count:lines.length,entries:lines.slice(-limit).map(l=>{try{return JSON.parse(l)}catch{return l}})};
+      }catch{ return {count:0,entries:[]}; }
+    }
     case 'propose_write': {
       return proposeWrite(root, String(args.path ?? ''), String(args.content ?? ''));
     }
