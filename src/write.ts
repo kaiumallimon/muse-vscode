@@ -128,33 +128,53 @@ export async function undoLastWrite(root: string): Promise<UndoResult> {
 // --- Applying content ------------------------------------------------------
 
 
-const visualDeco=vscode.window.createTextEditorDecorationType({backgroundColor:'rgba(249,115,22,0.25)',isWholeLine:true,after:{contentText:'  Muse is writing',color:'#f97316'}});
+
+const addedDeco=vscode.window.createTextEditorDecorationType({backgroundColor:'rgba(46,160,67,0.30)',isWholeLine:true,overviewRulerColor:'#2ea043'});
+const removedDeco=vscode.window.createTextEditorDecorationType({backgroundColor:'rgba(248,81,73,0.30)',isWholeLine:true,overviewRulerColor:'#f85149',after:{contentText:'  Muse is writing',color:'#f97316'}});
+function diffLines(a:string[],b:string[]){
+  const n=a.length,m=b.length;
+  const dp:number[][]=Array.from({length:n+1},()=>new Array(m+1).fill(0));
+  for(let i=n-1;i>=0;i--)for(let j=m-1;j>=0;j--)dp[i][j]=a[i]===b[j]?dp[i+1][j+1]+1:Math.max(dp[i+1][j],dp[i][j+1]);
+  const removed:number[]=[],added:number[]=[];let i=0,j=0;
+  while(i<n&&j<m){if(a[i]===b[j]){i++;j++;}else if(dp[i+1][j]>=dp[i][j+1]){removed.push(i);i++;}else{added.push(j);j++;}}
+  while(i<n)removed.push(i++);while(j<m)added.push(j++);
+  return {removed,added};
+}
 async function visualBefore(abs:string,content:string){
   try{
-    const exists=fs.existsSync(abs); let line=0;
-    if(exists){const cur=(await vscode.workspace.openTextDocument(vscode.Uri.file(abs))).getText();
-      const a=cur.split('\n'),b=content.split('\n');
-      while(line<a.length&&line<b.length&&a[line]===b[line]) line++;}
-    if(!exists){await fs.promises.mkdir(path.dirname(abs),{recursive:true}); await fs.promises.writeFile(abs,'','utf8');}
+    const exists=fs.existsSync(abs);
+    const oldText=exists?(await vscode.workspace.openTextDocument(vscode.Uri.file(abs))).getText():'';
+    if(!exists){await fs.promises.mkdir(path.dirname(abs),{recursive:true});await fs.promises.writeFile(abs,'','utf8');}
     const doc=await vscode.workspace.openTextDocument(vscode.Uri.file(abs));
     const ed=await vscode.window.showTextDocument(doc,{preview:false,preserveFocus:false});
-    const ln=Math.max(0,Math.min(line,doc.lineCount-1));
-    const range=new vscode.Range(ln,0,ln,doc.lineAt(ln).text.length);
+    const {removed}=diffLines(oldText.split('\n'),content.split('\n'));
+    const first=removed.length?removed[0]:0;
+    const ln=Math.max(0,Math.min(first,doc.lineCount-1));
     ed.selection=new vscode.Selection(ln,0,ln,0);
-    ed.revealRange(range,vscode.TextEditorRevealType.InCenter);
-    ed.setDecorations(visualDeco,[range]);
-    await new Promise(r=>setTimeout(r,900));
-    return ed;
+    ed.revealRange(new vscode.Range(ln,0,ln,0),vscode.TextEditorRevealType.InCenter);
+    ed.setDecorations(removedDeco,removed.filter(l=>l<doc.lineCount).map(l=>new vscode.Range(l,0,l,doc.lineAt(l).text.length)));
+    await new Promise(r=>setTimeout(r,1100));
+    return {ed,oldText,content};
   }catch{return undefined;}
 }
-async function visualAfter(ed:vscode.TextEditor|undefined){
-  if(!ed) return;
-  try{ed.setDecorations(visualDeco,[]); await new Promise(r=>setTimeout(r,700));
-    const uri=ed.document.uri.toString();
-    for(const g of vscode.window.tabGroups.all) for(const tab of [...g.tabs]){
+async function visualAfter(v:{ed:vscode.TextEditor,oldText:string,content:string}|undefined){
+  if(!v)return;
+  try{
+    const doc=v.ed.document;
+    const {added}=diffLines(v.oldText.split('\n'),v.content.split('\n'));
+    v.ed.setDecorations(removedDeco,[]);
+    v.ed.setDecorations(addedDeco,added.filter(l=>l<doc.lineCount).map(l=>new vscode.Range(l,0,l,doc.lineAt(l).text.length)));
+    const first=added.length?added[0]:0;
+    const ln=Math.max(0,Math.min(first,doc.lineCount-1));
+    v.ed.selection=new vscode.Selection(ln,0,ln,0);
+    v.ed.revealRange(new vscode.Range(ln,0,ln,0),vscode.TextEditorRevealType.InCenter);
+    await new Promise(r=>setTimeout(r,1300));
+    v.ed.setDecorations(addedDeco,[]);
+    const uri=doc.uri.toString();
+    for(const g of vscode.window.tabGroups.all)for(const tab of [...g.tabs]){
       const inp=tab.input as vscode.TabInputText|undefined;
-      if(inp&&inp.uri&&inp.uri.toString()===uri) await vscode.window.tabGroups.close(tab);}}
-  catch{}
+      if(inp&&inp.uri&&inp.uri.toString()===uri)await vscode.window.tabGroups.close(tab);}
+  }catch{}
 }
 
 async function applyContent(abs: string, content: string): Promise<boolean> {
