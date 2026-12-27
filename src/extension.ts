@@ -7,7 +7,7 @@ import { runTerminalCommand, startJob, jobStatus, listJobs, killJob } from './te
 import { editFile, proposeBatch, proposeWrite, undoLastWrite } from './write';
 import { deleteFile, renameFile } from './fileops';
 import { startWatching, recentChanges } from './watcher';
-import { goDefinition, findReferences, renameSymbol, listCodeActions, applyCodeAction, selectionContext, formatDocument } from './navigation';
+import { goDefinition, findReferences, renameSymbol, listCodeActions, applyCodeAction, selectionContext, formatDocument, workspaceSymbols } from './navigation';
 import { autopilotConfig, auditLog } from './autopilot';
 import * as path from 'path';
 import {
@@ -114,6 +114,7 @@ const TOOLS: ToolDef[] = [
   { name: 'recent_changes', description: 'Files created/changed/deleted/saved recently, incl user edits. Optional since ISO time.', inputSchema: { type: 'object', properties: { since: { type: 'string' }, limit: { type: 'number' } } } },
   { name: 'selection_context', description: 'Active editor file, cursor, selected text, surrounding lines. For fix-this requests.', inputSchema: { type: 'object', properties: {} } },
   { name: 'format_document', description: 'Format file with VS Code formatter and save.', inputSchema: { type: 'object', properties: { path: { type: 'string' } }, required: ['path'] } },
+  { name: 'workspace_symbols', description: 'Find functions/classes by name via language server.', inputSchema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] } },
   {
     name: 'propose_write',
     description:
@@ -451,6 +452,7 @@ async function callTool(name: string, args: Record<string, unknown>): Promise<un
     case 'recent_changes': return recentChanges(args.since?String(args.since):undefined, Number(args.limit)||50);
     case 'selection_context': return selectionContext(root);
     case 'format_document': return formatDocument(root,String(args.path??''));
+    case 'workspace_symbols': return workspaceSymbols(root,String(args.query??''));
     case 'propose_write': {
       return proposeWrite(root, String(args.path ?? ''), String(args.content ?? ''));
     }

@@ -86,3 +86,11 @@ export async function formatDocument(root:string,path:string){
   if(ok) await doc.save();
   return {formatted:ok,path,edits:edits.length};
 }
+
+export async function workspaceSymbols(root:string,query:string){
+  const syms=await vscode.commands.executeCommand<vscode.SymbolInformation[]>('vscode.executeWorkspaceSymbolProvider',query);
+  const list=(syms??[]).map(s=>({name:s.name,kind:vscode.SymbolKind[s.kind],container:s.containerName||null,
+    file:toRelative(root,s.location.uri.fsPath),line:s.location.range.start.line+1,column:s.location.range.start.character+1}))
+    .filter(s=>!s.file.startsWith('..')&&!isBlockedPath(s.file));
+  return {count:list.length,symbols:list.slice(0,100)};
+}
