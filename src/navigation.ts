@@ -38,3 +38,22 @@ export async function renameSymbol(root:string,path:string,line:number,column:nu
   const ok=await vscode.workspace.applyEdit(edit);
   return {renamed:ok,newName,files};
 }
+
+export async function listCodeActions(root:string,path:string,line:number,column:number){
+  const {doc,pos}=await docAt(root,path,line,column);
+  const range=new vscode.Range(pos,pos);
+  const actions=await vscode.commands.executeCommand<(vscode.CodeAction|vscode.Command)[]>('vscode.executeCodeActionProvider',doc.uri,range);
+  return {count:actions?.length??0,actions:(actions??[]).map((a,i)=>({index:i,title:a.title,kind:(a as vscode.CodeAction).kind?.value??null}))};
+}
+export async function applyCodeAction(root:string,path:string,line:number,column:number,title:string){
+  const {doc,pos}=await docAt(root,path,line,column);
+  const range=new vscode.Range(pos,pos);
+  const actions=await vscode.commands.executeCommand<(vscode.CodeAction|vscode.Command)[]>('vscode.executeCodeActionProvider',doc.uri,range);
+  const action=(actions??[]).find(a=>a.title===title) as vscode.CodeAction|undefined;
+  if(!action) throw new Error(`Code action not found: ${title}. List first.`);
+  const choice=await vscode.window.showWarningMessage(`Muse wants to apply quick fix:\n\n${title}\n\nin ${path}`,{modal:true},'Apply fix');
+  if(choice!=='Apply fix') throw new Error('Quick fix denied by user.');
+  if(action.edit) await vscode.workspace.applyEdit(action.edit);
+  if(action.command) await vscode.commands.executeCommand(action.command.command,...(action.command.arguments??[]));
+  return {applied:title,path};
+}

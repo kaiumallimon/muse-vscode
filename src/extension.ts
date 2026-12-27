@@ -6,7 +6,7 @@ import { execFile } from 'child_process';
 import { runTerminalCommand, startJob, jobStatus, listJobs, killJob } from './terminal';
 import { editFile, proposeBatch, proposeWrite, undoLastWrite } from './write';
 import { deleteFile, renameFile } from './fileops';
-import { goDefinition, findReferences, renameSymbol } from './navigation';
+import { goDefinition, findReferences, renameSymbol, listCodeActions, applyCodeAction } from './navigation';
 import { autopilotConfig, auditLog } from './autopilot';
 import * as path from 'path';
 import {
@@ -108,6 +108,8 @@ const TOOLS: ToolDef[] = [
   { name: 'find_references', description: 'Find all references to symbol at path/line/column via language server.', inputSchema: { type: 'object', properties: { path: { type: 'string' }, line: { type: 'number' }, column: { type: 'number' } }, required: ['path','line','column'] } },
   { name: 'rename_symbol', description: 'Rename symbol across workspace via language server. Asks user approval modal.', inputSchema: { type: 'object', properties: { path: { type: 'string' }, line: { type: 'number' }, column: { type: 'number' }, newName: { type: 'string' } }, required: ['path','line','column','newName'] } },
   { name: 'get_audit_log', description: 'Last N audit entries, redacted.', inputSchema: { type: 'object', properties: { limit: { type: 'number' } } } },
+  { name: 'list_code_actions', description: 'List quick-fix code actions at path/line/column.', inputSchema: { type: 'object', properties: { path: { type: 'string' }, line: { type: 'number' }, column: { type: 'number' } }, required: ['path','line','column'] } },
+  { name: 'apply_code_action', description: 'Apply a quick fix by exact title. Asks user approval modal.', inputSchema: { type: 'object', properties: { path: { type: 'string' }, line: { type: 'number' }, column: { type: 'number' }, title: { type: 'string' } }, required: ['path','line','column','title'] } },
   {
     name: 'propose_write',
     description:
@@ -440,6 +442,8 @@ async function callTool(name: string, args: Record<string, unknown>): Promise<un
         return {count:lines.length,entries:lines.slice(-limit).map(l=>{try{return JSON.parse(l)}catch{return l}})};
       }catch{ return {count:0,entries:[]}; }
     }
+    case 'list_code_actions': return listCodeActions(root,String(args.path??''),Number(args.line??1),Number(args.column??1));
+    case 'apply_code_action': return applyCodeAction(root,String(args.path??''),Number(args.line??1),Number(args.column??1),String(args.title??''));
     case 'propose_write': {
       return proposeWrite(root, String(args.path ?? ''), String(args.content ?? ''));
     }
