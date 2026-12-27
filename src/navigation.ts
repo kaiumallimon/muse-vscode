@@ -135,3 +135,35 @@ export async function searchReplaceApply(root:string,find:string,replace:string)
   }
   return {applied:true,...preview};
 }
+
+import { spawn } from 'child_process';
+export async function runTests(root:string,command?:string){
+  let cmd=command;
+  if(!cmd){
+    const exists=async(f:string)=>{try{await fs.promises.access(path.join(root,f));return true;}catch{return false;}};
+    if(await exists('package.json')){
+      try{const pkg=JSON.parse(await fs.promises.readFile(path.join(root,'package.json'),'utf8'));
+        if(pkg.scripts?.test) cmd='npm test';}catch{}
+    }
+    if(!cmd&&await exists('pubspec.yaml')) cmd='flutter test';
+    if(!cmd&&(await exists('pytest.ini')||await exists('pyproject.toml'))) cmd='pytest -q';
+    if(!cmd&&await exists('Cargo.toml')) cmd='cargo test';
+    if(!cmd) throw new Error('No test command detected. Pass command explicitly.');
+  }
+  const shell=process.platform==='win32'?'powershell.exe':(process.env.SHELL||'/bin/sh');
+  const args=process.platform==='win32'?['-NoProfile','-Command',cmd]:['-lc',cmd];
+  return await new Promise((resolve)=>{
+    const child=spawn(shell,args,{cwd:root});
+    let out=''; const cap=(d:Buffer)=>{out+=d.toString(); if(out.length>200000) out=out.slice(-200000);};
+    child.stdout.on('data',cap); child.stderr.on('data',cap);
+    const timer=setTimeout(()=>child.kill('SIGTERM'),120000);
+    child.on('close',(code)=>{clearTimeout(timer);
+      const passed=(out.match(/(\d+)\s+(passing|passed)/i)||[])[1];
+      const failed=(out.match(/(\d+)\s+(failing|failed)/i)||[])[1];
+      resolve({command:cmd,exitCode:code,success:code===0,
+        passed:passed?Number(passed):null,failed:failed?Number(failed):null,
+        output:out.slice(-20000)});
+    });
+    child.on('error',(e)=>{clearTimeout(timer);resolve({command:cmd,exitCode:-1,success:false,output:String(e)});});
+  });
+}

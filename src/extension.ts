@@ -7,7 +7,7 @@ import { runTerminalCommand, startJob, jobStatus, listJobs, killJob } from './te
 import { editFile, proposeBatch, proposeWrite, undoLastWrite } from './write';
 import { deleteFile, renameFile } from './fileops';
 import { startWatching, recentChanges } from './watcher';
-import { goDefinition, findReferences, renameSymbol, listCodeActions, applyCodeAction, selectionContext, formatDocument, workspaceSymbols, searchReplacePreview, searchReplaceApply } from './navigation';
+import { goDefinition, findReferences, renameSymbol, listCodeActions, applyCodeAction, selectionContext, formatDocument, workspaceSymbols, searchReplacePreview, searchReplaceApply, runTests } from './navigation';
 import { autopilotConfig, auditLog } from './autopilot';
 import * as path from 'path';
 import {
@@ -117,6 +117,7 @@ const TOOLS: ToolDef[] = [
   { name: 'workspace_symbols', description: 'Find functions/classes by name via language server.', inputSchema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] } },
   { name: 'search_replace_preview', description: 'Preview exact-text replace across workspace: files, counts, lines. No changes.', inputSchema: { type: 'object', properties: { find: { type: 'string' }, replace: { type: 'string' } }, required: ['find','replace'] } },
   { name: 'search_replace_apply', description: 'Apply exact-text replace across workspace. Asks user approval modal with preview.', inputSchema: { type: 'object', properties: { find: { type: 'string' }, replace: { type: 'string' } }, required: ['find','replace'] } },
+  { name: 'run_tests', description: 'Run project tests, auto-detect npm/flutter/pytest/cargo or pass command. Returns pass/fail.', inputSchema: { type: 'object', properties: { command: { type: 'string' } } } },
   {
     name: 'propose_write',
     description:
@@ -457,6 +458,7 @@ async function callTool(name: string, args: Record<string, unknown>): Promise<un
     case 'workspace_symbols': return workspaceSymbols(root,String(args.query??''));
     case 'search_replace_preview': return searchReplacePreview(root,String(args.find??''),String(args.replace??''));
     case 'search_replace_apply': return searchReplaceApply(root,String(args.find??''),String(args.replace??''));
+    case 'run_tests': return runTests(root,args.command?String(args.command):undefined);
     case 'propose_write': {
       return proposeWrite(root, String(args.path ?? ''), String(args.content ?? ''));
     }
