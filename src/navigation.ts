@@ -158,8 +158,8 @@ export async function runTests(root:string,command?:string){
     child.stdout.on('data',cap); child.stderr.on('data',cap);
     const timer=setTimeout(()=>child.kill('SIGTERM'),120000);
     child.on('close',(code)=>{clearTimeout(timer);
-      const passed=(out.match(/(\d+)\s+(passing|passed)/i)||[])[1];
-      const failed=(out.match(/(\d+)\s+(failing|failed)/i)||[])[1];
+      const passed=(out.match(/(\d+)\s+(passing|passed)/i)||out.match(/pass\s+(\d+)/i)||[])[1];
+      const failed=(out.match(/(\d+)\s+(failing|failed)/i)||out.match(/fail\s+(\d+)/i)||[])[1];
       resolve({command:cmd,exitCode:code,success:code===0,
         passed:passed?Number(passed):null,failed:failed?Number(failed):null,
         output:out.slice(-20000)});
