@@ -708,10 +708,20 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       if (roots.length === 0) return;
       const logPath = path.join(roots[0], '.muse-vscode', 'autopilot-audit.log');
       try {
-        const doc = await vscode.workspace.openTextDocument(logPath);
+        const raw = await fs.promises.readFile(logPath, 'utf8');
+        const lines = raw.trim().split('\n').filter(Boolean).map((l) => {
+          try {
+            const e = JSON.parse(l);
+            const when = new Date(e.time).toLocaleString();
+            const what = e.tool ? `tool ${e.tool}` : e.action;
+            const detail = e.command ?? e.path ?? (e.files ? e.files.join(', ') : '');
+            return `[${when}] ${what}${e.autopilot ? ' (autopilot)' : ''}${detail ? ' — ' + String(detail).split('\n')[0].slice(0, 160) : ''}`;
+          } catch { return l; }
+        });
+        const doc = await vscode.workspace.openTextDocument({ content: lines.join('\n'), language: 'log' });
         await vscode.window.showTextDocument(doc);
       } catch {
-        void vscode.window.showInformationMessage('No autopilot audit log yet.');
+        void vscode.window.showInformationMessage('No audit log yet.');
       }
     }),
     vscode.commands.registerCommand('museVscode.undoLastWrite', async () => {
