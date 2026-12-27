@@ -1,5 +1,80 @@
 # Changelog
 
+## 0.22.0 - 2026-12-27
+
+### Added
+- Visual write: every write, patch, and batch opens the file, jumps to the first changed line, highlights it with "Muse is writing", saves, then closes the tab.
+
+## 0.21.1 - 2026-12-27
+
+### Fixed
+- Test runner now parses Node test counts (`pass N` / `fail N`).
+
+## 0.21.0 - 2026-12-27
+
+### Added
+- `run_tests` tool: auto-detects npm, Flutter, pytest, or Cargo tests (or takes an explicit command) and returns exit code, pass/fail counts, and output tail.
+
+## 0.20.0 - 2026-12-27
+
+### Added
+- `search_replace_preview` / `search_replace_apply`: exact-text replace across the workspace with file/count/line preview and modal approval before applying. Secrets and binary/large files are skipped.
+
+## 0.19.0 - 2026-12-27
+
+### Added
+- `workspace_symbols` tool: find function/class definitions by name across the workspace via the language server.
+
+## 0.18.1 - 2026-12-27
+
+### Fixed
+- `selection_context` dispatch was broken by the format-document wiring.
+
+## 0.18.0 - 2026-12-27
+
+### Added
+- `format_document` tool: format a file with its language formatter and save.
+
+## 0.17.0 - 2026-12-27
+
+### Added
+- `selection_context` tool: active file, cursor, selected text, and surrounding lines. Blocked files return no text.
+
+## 0.16.1 - 2026-12-27
+
+### Fixed
+- File watcher was imported but never started in `activate`.
+
+## 0.16.0 - 2026-12-27
+
+### Added
+- File watching: created/changed/deleted/saved events recorded (secrets, node_modules, .git ignored); `recent_changes` tool returns the feed. HTTP transport cannot push instantly, so Muse polls before editing.
+
+## 0.15.0 - 2026-12-27
+
+### Added
+- `list_code_actions` / `apply_code_action`: list VS Code quick fixes at a position and apply one by exact title after modal approval.
+
+## 0.14.1 - 2026-12-27
+
+### Fixed
+- Audit log viewer now formats entries into readable lines; the file stays JSON lines.
+
+## 0.14.0 - 2026-12-27
+
+### Added
+- Every tool call is audit-logged, redacted (tool name and selected fields only, no file content); `get_audit_log` tool returns recent entries.
+
+## 0.13.0 - 2026-12-27
+
+### Added
+- `go_definition`, `find_references`, and `rename_symbol` (modal approval, blocked files refused) via the language server.
+
+## 0.12.0 - 2026-12-27
+
+### Added
+- Visible terminal jobs: `start_job`, `job_status`, `list_jobs`, `kill_job`. Long-running commands stream live in a visible "Muse job-N" terminal with the same blocked/destructive/autopilot rules as `run_terminal`.
+
 ## 0.11.0
 
 - `rename_file` / `delete_file` tools: rename/move with import updates via VS Code file-operation participants; delete goes to trash. Autopilot-aware, snapshotted for undo, modal approval when autopilot is off.
