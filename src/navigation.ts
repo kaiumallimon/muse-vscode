@@ -73,3 +73,16 @@ export function selectionContext(root:string){
     selection:{startLine:sel.start.line+1,startColumn:sel.start.character+1,endLine:sel.end.line+1,endColumn:sel.end.character+1,text:text.slice(0,20000),truncated:text.length>20000},
     context};
 }
+
+export async function formatDocument(root:string,path:string){
+  if(isBlockedPath(path)) throw new Error(`Blocked: ${path}`);
+  const abs=resolveInsideWorkspace(root,path);
+  if(!abs) throw new Error(`Path escapes workspace: ${path}`);
+  const doc=await vscode.workspace.openTextDocument(vscode.Uri.file(abs));
+  const edits=await vscode.commands.executeCommand<vscode.TextEdit[]>('vscode.executeFormatDocumentProvider',doc.uri,{tabSize:2,insertSpaces:true});
+  if(!edits?.length) return {formatted:false,path,reason:'already formatted or no formatter'};
+  const edit=new vscode.WorkspaceEdit(); edit.set(doc.uri,edits);
+  const ok=await vscode.workspace.applyEdit(edit);
+  if(ok) await doc.save();
+  return {formatted:ok,path,edits:edits.length};
+}
