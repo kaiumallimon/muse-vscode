@@ -94,3 +94,44 @@ export async function workspaceSymbols(root:string,query:string){
     .filter(s=>!s.file.startsWith('..')&&!isBlockedPath(s.file));
   return {count:list.length,symbols:list.slice(0,100)};
 }
+
+import * as fs from 'fs';
+import * as path from 'path';
+const SKIP=new Set(['node_modules','.git','.muse-vscode','dist','out','build','.next','target']);
+async function walk(root:string,dir:string,find:string,acc:{file:string,count:number,lines:number[]}[]){
+  let entries:fs.Dirent[]; try{entries=await fs.promises.readdir(dir,{withFileTypes:true});}catch{return;}
+  for(const e of entries){
+    if(SKIP.has(e.name)) continue;
+    const full=path.join(dir,e.name); const rel=toRelative(root,full);
+    if(e.isDirectory()) await walk(root,full,find,acc);
+    else if(e.isFile()&&!isBlockedPath(rel)){
+      try{
+        const st=await fs.promises.stat(full); if(st.size>1000000) continue;
+        const text=await fs.promises.readFile(full,'utf8');
+        if(text.includes('\0')) continue;
+        const parts=text.split(find); if(parts.length<2) continue;
+        const lines:number[]=[]; text.split('\n').forEach((l,i)=>{if(l.includes(find))lines.push(i+1);});
+        acc.push({file:rel,count:parts.length-1,lines:lines.slice(0,20)});
+      }catch{}
+    }
+  }
+}
+export async function searchReplacePreview(root:string,find:string,replace:string){
+  if(!find) throw new Error('find is required');
+  const acc:{file:string,count:number,lines:number[]}[]=[];
+  await walk(root,root,find,acc);
+  return {find,replace,files:acc.length,totalMatches:acc.reduce((a,b)=>a+b.count,0),matches:acc.slice(0,100)};
+}
+export async function searchReplaceApply(root:string,find:string,replace:string){
+  const preview=await searchReplacePreview(root,find,replace);
+  if(!preview.files) return {applied:false,...preview};
+  const summary=preview.matches.map(m=>`${m.file} (${m.count})`).join('\n');
+  const choice=await vscode.window.showWarningMessage(`Muse wants to replace ${preview.totalMatches} occurrence(s) in ${preview.files} file(s):\n\n"${find}" -> "${replace}"\n\n${summary}`,{modal:true},'Apply replace');
+  if(choice!=='Apply replace') throw new Error('Search replace denied by user.');
+  for(const m of preview.matches){
+    const abs=resolveInsideWorkspace(root,m.file); if(!abs) continue;
+    const text=await fs.promises.readFile(abs,'utf8');
+    await fs.promises.writeFile(abs,text.split(find).join(replace),'utf8');
+  }
+  return {applied:true,...preview};
+}

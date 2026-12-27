@@ -7,7 +7,7 @@ import { runTerminalCommand, startJob, jobStatus, listJobs, killJob } from './te
 import { editFile, proposeBatch, proposeWrite, undoLastWrite } from './write';
 import { deleteFile, renameFile } from './fileops';
 import { startWatching, recentChanges } from './watcher';
-import { goDefinition, findReferences, renameSymbol, listCodeActions, applyCodeAction, selectionContext, formatDocument, workspaceSymbols } from './navigation';
+import { goDefinition, findReferences, renameSymbol, listCodeActions, applyCodeAction, selectionContext, formatDocument, workspaceSymbols, searchReplacePreview, searchReplaceApply } from './navigation';
 import { autopilotConfig, auditLog } from './autopilot';
 import * as path from 'path';
 import {
@@ -115,6 +115,8 @@ const TOOLS: ToolDef[] = [
   { name: 'selection_context', description: 'Active editor file, cursor, selected text, surrounding lines. For fix-this requests.', inputSchema: { type: 'object', properties: {} } },
   { name: 'format_document', description: 'Format file with VS Code formatter and save.', inputSchema: { type: 'object', properties: { path: { type: 'string' } }, required: ['path'] } },
   { name: 'workspace_symbols', description: 'Find functions/classes by name via language server.', inputSchema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] } },
+  { name: 'search_replace_preview', description: 'Preview exact-text replace across workspace: files, counts, lines. No changes.', inputSchema: { type: 'object', properties: { find: { type: 'string' }, replace: { type: 'string' } }, required: ['find','replace'] } },
+  { name: 'search_replace_apply', description: 'Apply exact-text replace across workspace. Asks user approval modal with preview.', inputSchema: { type: 'object', properties: { find: { type: 'string' }, replace: { type: 'string' } }, required: ['find','replace'] } },
   {
     name: 'propose_write',
     description:
@@ -453,6 +455,8 @@ async function callTool(name: string, args: Record<string, unknown>): Promise<un
     case 'selection_context': return selectionContext(root);
     case 'format_document': return formatDocument(root,String(args.path??''));
     case 'workspace_symbols': return workspaceSymbols(root,String(args.query??''));
+    case 'search_replace_preview': return searchReplacePreview(root,String(args.find??''),String(args.replace??''));
+    case 'search_replace_apply': return searchReplaceApply(root,String(args.find??''),String(args.replace??''));
     case 'propose_write': {
       return proposeWrite(root, String(args.path ?? ''), String(args.content ?? ''));
     }
