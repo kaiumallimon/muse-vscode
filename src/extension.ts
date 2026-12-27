@@ -449,7 +449,7 @@ async function callTool(name: string, args: Record<string, unknown>): Promise<un
     case 'list_code_actions': return listCodeActions(root,String(args.path??''),Number(args.line??1),Number(args.column??1));
     case 'apply_code_action': return applyCodeAction(root,String(args.path??''),Number(args.line??1),Number(args.column??1),String(args.title??''));
     case 'recent_changes': return recentChanges(args.since?String(args.since):undefined, Number(args.limit)||50);
-    case 'selection_context': return selectionContext, formatDocument(root);
+    case 'selection_context': return selectionContext(root);
     case 'format_document': return formatDocument(root,String(args.path??''));
     case 'propose_write': {
       return proposeWrite(root, String(args.path ?? ''), String(args.content ?? ''));
