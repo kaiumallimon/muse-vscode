@@ -57,3 +57,19 @@ export async function applyCodeAction(root:string,path:string,line:number,column
   if(action.command) await vscode.commands.executeCommand(action.command.command,...(action.command.arguments??[]));
   return {applied:title,path};
 }
+
+export function selectionContext(root:string){
+  const ed=vscode.window.activeTextEditor;
+  if(!ed) return {active:false};
+  const file=toRelative(root,ed.document.uri.fsPath);
+  if(isBlockedPath(file)) return {active:true,file,blocked:true};
+  const sel=ed.selection;
+  const text=ed.document.getText(sel);
+  const line=sel.active.line;
+  const from=Math.max(0,line-5), to=Math.min(ed.document.lineCount-1,line+5);
+  const context=[]; for(let i=from;i<=to;i++) context.push({line:i+1,text:ed.document.lineAt(i).text});
+  return {active:true,file,languageId:ed.document.languageId,isDirty:ed.document.isDirty,
+    cursor:{line:sel.active.line+1,column:sel.active.character+1},
+    selection:{startLine:sel.start.line+1,startColumn:sel.start.character+1,endLine:sel.end.line+1,endColumn:sel.end.character+1,text:text.slice(0,20000),truncated:text.length>20000},
+    context};
+}
