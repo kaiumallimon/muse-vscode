@@ -3,7 +3,7 @@ import * as http from 'http';
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import { execFile } from 'child_process';
-import { runTerminalCommand } from './terminal';
+import { runTerminalCommand, startJob, jobStatus, listJobs, killJob } from './terminal';
 import { editFile, proposeBatch, proposeWrite, undoLastWrite } from './write';
 import { deleteFile, renameFile } from './fileops';
 import { autopilotConfig } from './autopilot';
@@ -99,6 +99,10 @@ const TOOLS: ToolDef[] = [
       required: ['command'],
     },
   },
+  { name: 'start_job', description: 'Start a long-running command in a VISIBLE VS Code terminal. User watches live, can Ctrl+C. Returns job id. Poll with job_status.', inputSchema: { type: 'object', properties: { command: { type: 'string' } }, required: ['command'] } },
+  { name: 'job_status', description: 'Status and captured output of a visible terminal job.', inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] } },
+  { name: 'list_jobs', description: 'List visible terminal jobs.', inputSchema: { type: 'object', properties: {} } },
+  { name: 'kill_job', description: 'Kill a visible terminal job.', inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] } },
   {
     name: 'propose_write',
     description:
@@ -403,6 +407,10 @@ async function callTool(name: string, args: Record<string, unknown>): Promise<un
         typeof args.timeoutSeconds === 'number' ? args.timeoutSeconds : 60,
       );
     }
+    case 'start_job': return startJob(root, String(args.command ?? ''));
+    case 'job_status': return jobStatus(String(args.id ?? ''));
+    case 'list_jobs': return listJobs();
+    case 'kill_job': return killJob(String(args.id ?? ''));
     case 'propose_write': {
       return proposeWrite(root, String(args.path ?? ''), String(args.content ?? ''));
     }

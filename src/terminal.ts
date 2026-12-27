@@ -90,3 +90,53 @@ export async function runTerminalCommand(
     );
   });
 }
+
+// Visible terminal jobs: run in a real VS Code terminal the user watches.
+interface Job { id:string; command:string; terminal:vscode.Terminal; output:string; done:boolean; exitCode:number|null; startedAt:number }
+const jobs=new Map<string,Job>();
+let jobSeq=0;
+export async function startJob(root:string,command:string):Promise<unknown>{
+  const cmd=command.trim(); if(!cmd) throw new Error('Empty command.');
+  if(BLOCKED.some(re=>re.test(cmd))) throw new Error('Command blocked by muse-vscode safety list.');
+  const destructive=isDestructiveCommand(cmd);
+  let autopiloted=false;
+  if(!destructive&&autopilotTerminalOn()){const scope=autopilotConfig().terminalScope; if(scope==='all'||isSafeCommand(cmd)) autopiloted=true;}
+  if(autopiloted) await auditLog(root,{action:'terminal-job',command:cmd,autopilot:true});
+  if(!autopiloted&&(destructive||!sessionAllowed)){
+    const choice=await vscode.window.showWarningMessage(`Muse wants to run a visible terminal job${destructive?' (DESTRUCTIVE - always asks)':''}:\n\n${cmd}\n\nin ${root}`,{modal:true},'Run once','Allow for this session');
+    if(choice==='Allow for this session') sessionAllowed=true;
+    else if(choice!=='Run once') throw new Error('Command denied by user.');
+  }
+  const id=`job-${++jobSeq}`;
+  const writeEmitter=new vscode.EventEmitter<string>();
+  const job:Job={id,command:cmd,terminal:undefined as unknown as vscode.Terminal,output:'',done:false,exitCode:null,startedAt:Date.now()};
+  const { spawn }=await import('child_process');
+  const shell=process.platform==='win32'?'powershell.exe':(process.env.SHELL||'/bin/sh');
+  const args=process.platform==='win32'?['-NoProfile','-Command',cmd]:['-lc',cmd];
+  const child=spawn(shell,args,{cwd:root});
+  const pty:vscode.Pseudoterminal={
+    onDidWrite:writeEmitter.event,
+    open:()=>{writeEmitter.fire(`\x1b[36m$ ${cmd}\x1b[0m\r\n`);},
+    close:()=>{if(!job.done) child.kill();},
+    handleInput:(data)=>{if(data==='\x03') child.kill('SIGINT');},
+  };
+  job.terminal=vscode.window.createTerminal({name:`Muse ${id}`,pty});
+  job.terminal.show(true);
+  const push=(chunk:Buffer)=>{const s=chunk.toString(); job.output=(job.output+s).slice(-200000); writeEmitter.fire(s.replace(/\n/g,'\r\n'));};
+  child.stdout.on('data',push); child.stderr.on('data',push);
+  child.on('close',(code)=>{job.done=true; job.exitCode=code; writeEmitter.fire(`\r\n\x1b[36m[exit ${code}]\x1b[0m\r\n`);});
+  jobs.set(id,job);
+  return {id,command:cmd,visible:true};
+}
+export function jobStatus(id:string):unknown{
+  const job=jobs.get(id); if(!job) throw new Error(`Unknown job: ${id}`);
+  return {id:job.id,command:job.command,done:job.done,exitCode:job.exitCode,output:job.output.slice(-50000)};
+}
+export function listJobs():unknown{
+  return {jobs:[...jobs.values()].map(j=>({id:j.id,command:j.command,done:j.done,exitCode:j.exitCode}))};
+}
+export function killJob(id:string):unknown{
+  const job=jobs.get(id); if(!job) throw new Error(`Unknown job: ${id}`);
+  job.terminal.dispose(); job.done=true;
+  return {id,killed:true};
+}
