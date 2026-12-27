@@ -23,6 +23,46 @@ const BLOCKED: RegExp[] = [
   /:\(\)\s*\{/,
 ];
 
+/** Shared safety gate for every shell command the extension runs:
+ * hard blocklist first, then destructive/autopilot/session approval.
+ * run_terminal, start_job and run_tests all go through this. */
+export async function assertCommandAllowed(
+  root: string,
+  command: string,
+  label = 'terminal command',
+): Promise<string> {
+  const cmd = command.trim();
+  if (!cmd) throw new Error('Empty command.');
+  if (BLOCKED.some((re) => re.test(cmd))) {
+    throw new Error('Command blocked by muse-vscode safety list.');
+  }
+  const destructive = isDestructiveCommand(cmd);
+  let autopiloted = false;
+  if (!destructive && autopilotTerminalOn()) {
+    const scope = autopilotConfig().terminalScope;
+    if (scope === 'all' || isSafeCommand(cmd)) {
+      autopiloted = true;
+    }
+  }
+  if (autopiloted) {
+    await auditLog(root, { action: 'terminal', command: cmd, autopilot: true });
+  }
+  if (!autopiloted && (destructive || !sessionAllowed)) {
+    const choice = await vscode.window.showWarningMessage(
+      `Muse wants to run a ${label}${destructive ? ' (DESTRUCTIVE - always asks)' : ''}:\n\n${cmd}\n\nin ${root}`,
+      { modal: true },
+      'Run once',
+      'Allow for this session',
+    );
+    if (choice === 'Allow for this session') {
+      sessionAllowed = true;
+    } else if (choice !== 'Run once') {
+      throw new Error('Command denied by user.');
+    }
+  }
+  return cmd;
+}
+
 export interface TerminalResult {
   command: string;
   cwd: string;
@@ -37,39 +77,7 @@ export async function runTerminalCommand(
   command: string,
   timeoutSeconds = 60,
 ): Promise<TerminalResult> {
-  const cmd = command.trim();
-  if (!cmd) throw new Error('Empty command.');
-  if (BLOCKED.some((re) => re.test(cmd))) {
-    throw new Error('Command blocked by muse-vscode safety list.');
-  }
-
-  // Autopilot: skip approval only within scope. Destructive commands and
-  // anything touching .env always ask, no exceptions.
-  const destructive = isDestructiveCommand(cmd);
-  let autopiloted = false;
-  if (!destructive && autopilotTerminalOn()) {
-    const scope = autopilotConfig().terminalScope;
-    if (scope === 'all' || isSafeCommand(cmd)) {
-      autopiloted = true;
-    }
-  }
-  if (autopiloted) {
-    await auditLog(root, { action: 'terminal', command: cmd, autopilot: true });
-  }
-
-  if (!autopiloted && (destructive || !sessionAllowed)) {
-    const choice = await vscode.window.showWarningMessage(
-      `Muse wants to run a terminal command${destructive ? ' (DESTRUCTIVE - always asks)' : ''}:\n\n${cmd}\n\nin ${root}`,
-      { modal: true },
-      'Run once',
-      'Allow for this session',
-    );
-    if (choice === 'Allow for this session') {
-      sessionAllowed = true;
-    } else if (choice !== 'Run once') {
-      throw new Error('Command denied by user.');
-    }
-  }
+  const cmd = await assertCommandAllowed(root, command);
 
   const timeoutMs = Math.min(Math.max(timeoutSeconds, 1), 300) * 1000;
   return new Promise((resolve) => {
@@ -96,17 +104,7 @@ interface Job { id:string; command:string; terminal:vscode.Terminal; output:stri
 const jobs=new Map<string,Job>();
 let jobSeq=0;
 export async function startJob(root:string,command:string):Promise<unknown>{
-  const cmd=command.trim(); if(!cmd) throw new Error('Empty command.');
-  if(BLOCKED.some(re=>re.test(cmd))) throw new Error('Command blocked by muse-vscode safety list.');
-  const destructive=isDestructiveCommand(cmd);
-  let autopiloted=false;
-  if(!destructive&&autopilotTerminalOn()){const scope=autopilotConfig().terminalScope; if(scope==='all'||isSafeCommand(cmd)) autopiloted=true;}
-  if(autopiloted) await auditLog(root,{action:'terminal-job',command:cmd,autopilot:true});
-  if(!autopiloted&&(destructive||!sessionAllowed)){
-    const choice=await vscode.window.showWarningMessage(`Muse wants to run a visible terminal job${destructive?' (DESTRUCTIVE - always asks)':''}:\n\n${cmd}\n\nin ${root}`,{modal:true},'Run once','Allow for this session');
-    if(choice==='Allow for this session') sessionAllowed=true;
-    else if(choice!=='Run once') throw new Error('Command denied by user.');
-  }
+  const cmd=await assertCommandAllowed(root,command,'visible terminal job');
   const id=`job-${++jobSeq}`;
   const writeEmitter=new vscode.EventEmitter<string>();
   const job:Job={id,command:cmd,terminal:undefined as unknown as vscode.Terminal,output:'',done:false,exitCode:null,startedAt:Date.now()};

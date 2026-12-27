@@ -137,6 +137,7 @@ export async function searchReplaceApply(root:string,find:string,replace:string)
 }
 
 import { spawn } from 'child_process';
+import { assertCommandAllowed } from './terminal';
 export async function runTests(root:string,command?:string){
   let cmd=command;
   if(!cmd){
@@ -150,6 +151,9 @@ export async function runTests(root:string,command?:string){
     if(!cmd&&await exists('Cargo.toml')) cmd='cargo test';
     if(!cmd) throw new Error('No test command detected. Pass command explicitly.');
   }
+  // Same safety gate as run_terminal, for custom and auto-detected
+  // commands alike: npm test runs whatever package.json says.
+  cmd=await assertCommandAllowed(root,cmd,'test command');
   const shell=process.platform==='win32'?'powershell.exe':(process.env.SHELL||'/bin/sh');
   const args=process.platform==='win32'?['-NoProfile','-Command',cmd]:['-lc',cmd];
   return await new Promise((resolve)=>{
@@ -167,4 +171,3 @@ export async function runTests(root:string,command?:string){
     child.on('error',(e)=>{clearTimeout(timer);resolve({command:cmd,exitCode:-1,success:false,output:String(e)});});
   });
 }
-

@@ -241,7 +241,7 @@ These are the tools your Muse can call. Read tools run freely; action tools alwa
 | `format_document` | action | Format a file with its language formatter and save |
 | `workspace_symbols` | read | Find definitions by name across the workspace |
 | `search_replace_preview` / `search_replace_apply` | read / **approval** | Preview exact-text replace, then apply after approval |
-| `run_tests` | action | Auto-detect and run project tests; pass/fail returned |
+| `run_tests` | **approval** | Auto-detect and run project tests through the same safety gate as `run_terminal`; pass/fail returned |
 
 ## Commands
 
