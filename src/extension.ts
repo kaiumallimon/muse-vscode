@@ -6,6 +6,7 @@ import { execFile } from 'child_process';
 import { runTerminalCommand, startJob, jobStatus, listJobs, killJob } from './terminal';
 import { editFile, proposeBatch, proposeWrite, undoLastWrite } from './write';
 import { deleteFile, renameFile } from './fileops';
+import { goDefinition, findReferences, renameSymbol } from './navigation';
 import { autopilotConfig } from './autopilot';
 import * as path from 'path';
 import {
@@ -103,6 +104,9 @@ const TOOLS: ToolDef[] = [
   { name: 'job_status', description: 'Status and captured output of a visible terminal job.', inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] } },
   { name: 'list_jobs', description: 'List visible terminal jobs.', inputSchema: { type: 'object', properties: {} } },
   { name: 'kill_job', description: 'Kill a visible terminal job.', inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] } },
+  { name: 'go_definition', description: 'Go to definition of symbol at path/line/column via language server.', inputSchema: { type: 'object', properties: { path: { type: 'string' }, line: { type: 'number' }, column: { type: 'number' } }, required: ['path','line','column'] } },
+  { name: 'find_references', description: 'Find all references to symbol at path/line/column via language server.', inputSchema: { type: 'object', properties: { path: { type: 'string' }, line: { type: 'number' }, column: { type: 'number' } }, required: ['path','line','column'] } },
+  { name: 'rename_symbol', description: 'Rename symbol across workspace via language server. Asks user approval modal.', inputSchema: { type: 'object', properties: { path: { type: 'string' }, line: { type: 'number' }, column: { type: 'number' }, newName: { type: 'string' } }, required: ['path','line','column','newName'] } },
   {
     name: 'propose_write',
     description:
@@ -411,6 +415,9 @@ async function callTool(name: string, args: Record<string, unknown>): Promise<un
     case 'job_status': return jobStatus(String(args.id ?? ''));
     case 'list_jobs': return listJobs();
     case 'kill_job': return killJob(String(args.id ?? ''));
+    case 'go_definition': return goDefinition(root,String(args.path??''),Number(args.line??1),Number(args.column??1));
+    case 'find_references': return findReferences(root,String(args.path??''),Number(args.line??1),Number(args.column??1));
+    case 'rename_symbol': return renameSymbol(root,String(args.path??''),Number(args.line??1),Number(args.column??1),String(args.newName??''));
     case 'propose_write': {
       return proposeWrite(root, String(args.path ?? ''), String(args.content ?? ''));
     }
