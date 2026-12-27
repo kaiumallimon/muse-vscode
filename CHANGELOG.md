@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.23.0 - 2026-12-27
+
+### Changed
+- Visual write now shows removed lines in red before applying and added lines in green after saving, then closes the tab.
+
 ## 0.22.0 - 2026-12-27
 
 ### Added
