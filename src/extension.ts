@@ -663,6 +663,8 @@ async function stopServer(): Promise<void> {
 }
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
+  const roots0 = vscode.workspace.workspaceFolders?.map(f=>f.uri.fsPath) ?? [];
+  if (roots0[0]) context.subscriptions.push(...startWatching(roots0[0]));
   extensionContext = context;
   statusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
   context.subscriptions.push(statusBar);
