@@ -1,5 +1,6 @@
 
 import * as vscode from 'vscode';
+import { dialogPreview, dialogList } from './core';
 import { isBlockedPath, resolveInsideWorkspace, toRelative } from './core';
 
 async function docAt(root:string,path:string,line:number,column:number){
@@ -33,7 +34,7 @@ export async function renameSymbol(root:string,path:string,line:number,column:nu
   if(!edit) throw new Error('Rename not available here.');
   const files=edit.entries().map(([uri])=>toRelative(root,uri.fsPath));
   if(files.some(f=>isBlockedPath(f))) throw new Error('Rename touches blocked file.');
-  const choice=await vscode.window.showWarningMessage(`Muse wants to rename symbol to ${newName} in ${files.length} file(s):\n\n${files.join('\n')}`,{modal:true},'Apply rename');
+  const choice=await vscode.window.showWarningMessage(`Muse wants to rename symbol to ${newName} in ${files.length} file(s)`,{modal:true,detail:dialogList(files)},'Apply rename');
   if(choice!=='Apply rename') throw new Error('Rename denied by user.');
   const ok=await vscode.workspace.applyEdit(edit);
   return {renamed:ok,newName,files};
@@ -125,8 +126,8 @@ export async function searchReplacePreview(root:string,find:string,replace:strin
 export async function searchReplaceApply(root:string,find:string,replace:string){
   const preview=await searchReplacePreview(root,find,replace);
   if(!preview.files) return {applied:false,...preview};
-  const summary=preview.matches.map(m=>`${m.file} (${m.count})`).join('\n');
-  const choice=await vscode.window.showWarningMessage(`Muse wants to replace ${preview.totalMatches} occurrence(s) in ${preview.files} file(s):\n\n"${find}" -> "${replace}"\n\n${summary}`,{modal:true},'Apply replace');
+  const summary=dialogList(preview.matches.map(m=>`${m.file} (${m.count})`));
+  const choice=await vscode.window.showWarningMessage(`Muse wants to replace ${preview.totalMatches} occurrence(s) in ${preview.files} file(s)`,{modal:true,detail:dialogPreview(`"${find}" -> "${replace}"\n\n${summary}`)},'Apply replace');
   if(choice!=='Apply replace') throw new Error('Search replace denied by user.');
   for(const m of preview.matches){
     const abs=resolveInsideWorkspace(root,m.file); if(!abs) continue;

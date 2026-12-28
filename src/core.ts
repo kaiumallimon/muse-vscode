@@ -137,3 +137,17 @@ export function applyPatchEdits(content: string, edits: PatchEdit[]): string {
   }
   return result;
 }
+
+/** Cap text shown in a modal permission dialog so a huge command/change
+ * never floods the screen. Full detail stays in the diff/audit log. */
+export function dialogPreview(text: string, maxChars = 600): string {
+  const clean = String(text ?? '');
+  if (clean.length <= maxChars) return clean;
+  const head = clean.slice(0, maxChars);
+  const lines = clean.split('\n').length;
+  return head + `\n\n... truncated (${clean.length} chars, ${lines} lines total). Full detail is in the diff / audit log.`;
+}
+export function dialogList(items: string[], maxItems = 10): string {
+  if (items.length <= maxItems) return items.join('\n');
+  return items.slice(0, maxItems).join('\n') + `\n... and ${items.length - maxItems} more`;
+}

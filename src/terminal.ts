@@ -7,6 +7,7 @@ import {
   isSafeCommand,
   auditLog,
 } from './autopilot';
+import { dialogPreview } from './core';
 
 let sessionAllowed = false;
 
@@ -49,8 +50,8 @@ export async function assertCommandAllowed(
   }
   if (!autopiloted && (destructive || !sessionAllowed)) {
     const choice = await vscode.window.showWarningMessage(
-      `Muse wants to run a ${label}${destructive ? ' (DESTRUCTIVE - always asks)' : ''}:\n\n${cmd}\n\nin ${root}`,
-      { modal: true },
+      `Muse wants to run a ${label}${destructive ? ' (DESTRUCTIVE - always asks)' : ''} in ${root}`,
+      { modal: true, detail: dialogPreview(cmd) },
       'Run once',
       'Allow for this session',
     );

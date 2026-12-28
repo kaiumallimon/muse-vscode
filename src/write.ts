@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { dialogList } from './core';
 import * as fs from 'fs';
 import * as path from 'path';
 import { applyPatchEdits, isBlockedPath, PatchEdit, resolveInsideWorkspace } from './core';
@@ -347,10 +348,10 @@ export async function proposeBatch(
   if (!autopilotWritesOn()) {
     const ids: string[] = [];
     for (const p of prepared) ids.push(await openDiff(p.relPath, p.abs, p.content));
-    const list = prepared.map((p) => p.relPath).join(', ');
+    const list = dialogList(prepared.map((p) => p.relPath));
     const choice = await vscode.window.showWarningMessage(
-      `Muse proposes changes to ${prepared.length} files: ${list}. Review the diffs first.`,
-      { modal: true },
+      `Muse proposes changes to ${prepared.length} files. Review the diffs first.`,
+      { modal: true, detail: list },
       'Apply All',
     );
     if (choice !== 'Apply All') {
