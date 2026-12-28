@@ -124,7 +124,7 @@
     "test": "npm run compile && node --test test/core.test.js test/autopilot.test.js test/patch.test.js",
     "watch": "tsc -watch -p ./"
   },
-  "version": "0.26.0",
+  "version": "0.26.1",
   "icon": "icon.png",
   "license": "MIT",
   "keywords": [
