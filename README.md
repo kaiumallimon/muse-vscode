@@ -73,11 +73,19 @@ Your Muse can, in real time:
 - **Workspace symbols** — find function/class definitions by name through the language server
 - **Selection context** — active file, cursor, selected text, and surrounding lines
 - **Format document** — run the file's language formatter and save
-- **Search and replace** — preview exact-text matches across the workspace (files, counts, lines), then apply only after modal approval
+- **Search and replace** — preview exact-text matches across the workspace (files, counts, lines), then apply only after panel approval
 - **Test runner** — auto-detects npm, Flutter, pytest, or Cargo tests and returns exit code, pass/fail counts, and output
 - **Visible terminal jobs** — long-running commands stream live in a "Muse job-N" terminal you can watch and stop
 - **File watching** — created/changed/deleted/saved events are recorded so Muse can check what you changed before editing
 - **Visual write** — every write opens the file, jumps to the changed line, shows removed lines in red and added lines in green, saves, then closes the tab
+
+### Muse window (activity bar)
+
+Click the Muse icon in the activity bar for three collapsible sections, like Source Control:
+
+- **Approvals** - every approval request appears here as a card instead of a modal dialog, with the colorful Muse logo header, Idle/waiting status, a chime when a request arrives (Sound on/off toggle in the header), and Deny separated from the primary action. File changes open their diff in the editor while the approval waits here; Apply or Deny closes the diff automatically. Multiple approvals stack.
+- **Recent Decisions** - native tree of approved/denied requests, persisted per workspace. Hover a decision for the native hover card over the editor, like hovering a Git commit.
+- **Log** - this project's activity from `.muse-vscode/autopilot-audit.log`, newest first, with tool names, timestamps, hover details, and live refresh. Reads are logged too, not only writes.
 
 ### Autopilot (opt-in, off by default)
 
@@ -191,7 +199,7 @@ Tell your Muse you want to connect muse-vscode and give it the `.ts.net` address
 
 ### 6. Use it
 
-Talk to your Muse in its chat as usual — now it can see and act on your live workspace. "What file do I have open?", "Run the tests", "Fix that error" all work, with approval popups in VS Code for anything that changes files or runs commands.
+Talk to your Muse in its chat as usual — now it can see and act on your live workspace. "What file do I have open?", "Run the tests", "Fix that error" all work, with approval cards in the Muse window for anything that changes files or runs commands.
 
 Select code before asking to give Muse exact context — it can read your active file, cursor, and selection through `active_editor`.
 
@@ -224,7 +232,7 @@ These are the tools your Muse can call. Read tools run freely; action tools alwa
 | `active_editor` | read | Active file, cursor, selection text, visible range |
 | `git_status` | read | Current branch and porcelain status |
 | `git_diff` | read | Uncommitted (or staged) diff, optionally per file |
-| `run_terminal` | **approval** | Run a shell command in the workspace root; modal approval, timeout, exit code + stdout/stderr returned |
+| `run_terminal` | **approval** | Run a shell command in the workspace root; panel approval, timeout, exit code + stdout/stderr returned |
 | `propose_write` | **approval** | Create/replace a file; diff shown, applied only on **Apply** |
 | `edit_file` | **approval** | Patch an existing file with exact find-and-replace edits (each `oldText` must match exactly once); same diff/autopilot flow |
 | `propose_batch` | **approval** | Write several files as one unit (content or patch edits per file); validated up front, one modal for the whole batch when Autopilot is off |
@@ -233,7 +241,7 @@ These are the tools your Muse can call. Read tools run freely; action tools alwa
 | `open_file` | action | Open a file and jump to a line/column |
 | `start_job` / `job_status` / `list_jobs` / `kill_job` | **approval** | Visible long-running terminal jobs with live output |
 | `go_definition` / `find_references` | read | Language-server navigation from a position |
-| `rename_symbol` | **approval** | Rename a symbol across files after modal approval |
+| `rename_symbol` | **approval** | Rename a symbol across files after panel approval |
 | `list_code_actions` / `apply_code_action` | read / **approval** | List quick fixes at a position; apply one by exact title |
 | `get_audit_log` | read | Recent redacted audit-log entries |
 | `recent_changes` | read | File created/changed/deleted/saved feed |
@@ -274,7 +282,7 @@ Open the Command Palette (`Ctrl+Shift+P`) and type `Muse VS Code`:
 - **Localhost only.** The server never binds a public interface. Tailscale Serve is the only way in, and only from your tailnet.
 - **You approve the device.** Your Muse cannot join your network without your explicit approval, and you can revoke it anytime.
 - **Bearer token on every request**, stored in VS Code SecretStorage; rotate it anytime with the regenerate command.
-- **Reads are free, writes ask.** Code-reading tools cannot modify anything. `run_terminal` and `propose_write` require your modal approval — writes every single time, with a diff. The only exception is Autopilot, which is off by default, scoped per category, visible in the status bar, and audit-logged; destructive commands, secret files, and `git add`/`commit`/`push` are excluded from it unconditionally.
+- **Reads are free, writes ask.** Code-reading tools cannot modify anything. `run_terminal` and `propose_write` require your panel approval — writes every single time, with a diff. The only exception is Autopilot, which is off by default, scoped per category, visible in the status bar, and audit-logged; destructive commands, secret files, and `git add`/`commit`/`push` are excluded from it unconditionally.
 - **Secrets blocklist.** `.env*` (except example/sample/template), `.npmrc`, `.netrc`, SSH/private keys, Android keystores, `key.properties`, credential files, and `.ssh`/`.aws`/`.gnupg` paths are always refused.
 - **Path traversal guard.** Absolute paths and `../` escapes outside the workspace are rejected; binary files are refused.
 - **Kill switch.** Status-bar click stops the server instantly. Removing the device in Tailscale or regenerating the token revokes access completely.
@@ -308,7 +316,7 @@ It's a local-only project by design: releases are built automatically on GitHub 
 Only to your own Muse, over your private Tailscale network, when it reads files to answer you. There is no third-party relay and no public endpoint.
 
 **Can Muse change my code without asking?**
-Only if you turn on Autopilot, and only for the categories you enable. By default: no — file writes show a diff and need your **Apply** click every time, terminal commands need modal approval, and reads never modify anything. Even with Autopilot on, destructive commands, `.env`/secret files, and `git add`/`commit`/`push` always ask.
+Only if you turn on Autopilot, and only for the categories you enable. By default: no — file writes show a diff and need your **Apply** click every time, terminal commands need panel approval, and reads never modify anything. Even with Autopilot on, destructive commands, `.env`/secret files, and `git add`/`commit`/`push` always ask.
 
 **What if my PC is asleep or VS Code is closed?**
 The bridge is simply unreachable until you wake the PC and open VS Code. Nothing breaks.

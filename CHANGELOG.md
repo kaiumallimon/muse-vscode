@@ -1,9 +1,56 @@
 # Changelog
 
-## 0.25.0 - 2026-12-29
+## 0.29.2 - 2026-12-29
+
+### Fixed
+- Log rows show the actual tool name (`run_terminal`, `read_file`, ...) instead of the generic action.
+
+## 0.29.1 - 2026-12-29
+
+### Fixed
+- Every Muse view declares its icon, clearing the missing-property warning in package.json.
+
+## 0.29.0 - 2026-12-29
+
+### Added
+- **Log section** in the Muse window: project activity from `.muse-vscode/autopilot-audit.log`, newest first, with icons, timestamps, hover details over the editor, and live refresh.
+- Recent Decisions now persists per workspace (last 100), so each project keeps its own decision history across reloads.
+
+## 0.28.0 - 2026-12-29
 
 ### Changed
-- Muse panel redesigned to production-grade UI: colorful Muse logo header with status pill (Idle / N waiting with pulse), premium approval cards with kind chip, relative time, entrance animation, gradient primary action, Deny separated, destructive highlighting, polished empty state, and recent decisions with status dots. Soft two-note chime plays when an approval arrives, with a persisted Sound on/off toggle in the header.
+- Recent Decisions is a native VS Code tree, so hovering a decision shows the native hover widget over the editor area, like hovering a Git commit.
+
+## 0.27.0 - 2026-12-29
+
+### Added
+- Hover details on Recent Decisions: full title, decision, time, destructive flag, and the original approval detail.
+- Diff auto-close is scoped to the approval that owned the diff.
+
+## 0.26.1 - 2026-12-29
+
+### Fixed
+- Removed all shadows from the Muse window; panel logo is transparent with no background, scaled down inside its canvas.
+
+## 0.26.0 - 2026-12-29
+
+### Added
+- Recent Decisions as its own collapsible section, like Changes/Graph in Source Control; collapse it and it docks to the footer.
+
+## 0.25.3 - 2026-12-29
+
+### Changed
+- Brighter three-note rising approval chime, more audible and attention-like.
+
+## 0.25.2 - 2026-12-29
+
+### Fixed
+- Approval chime plays through the OS player; webview audio is autoplay-blocked without a user gesture.
+
+## 0.25.1 - 2026-12-29
+
+### Fixed
+- Panel logo transparent, no shadow, scaled down inside its canvas.
 
 ## 0.24.0 - 2026-12-29
 
