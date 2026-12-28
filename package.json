@@ -96,6 +96,11 @@
           "id": "museVscode.panel",
           "name": "Approvals",
           "type": "webview"
+        },
+        {
+          "id": "museVscode.history",
+          "name": "Recent Decisions",
+          "type": "webview"
         }
       ]
     }
@@ -119,7 +124,7 @@
     "test": "npm run compile && node --test test/core.test.js test/autopilot.test.js test/patch.test.js",
     "watch": "tsc -watch -p ./"
   },
-  "version": "0.25.3",
+  "version": "0.26.0",
   "icon": "icon.png",
   "license": "MIT",
   "keywords": [

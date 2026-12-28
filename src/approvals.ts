@@ -18,6 +18,7 @@ const pending = new Map<string, Pending>();
 const history: { title: string; decision: string; time: string; ok: boolean }[] = [];
 let seq = 0;
 let view: vscode.WebviewView | undefined;
+let historyView: vscode.WebviewView | undefined;
 let extensionUri: vscode.Uri | undefined;
 let soundOn = true;
 let panelContext: vscode.ExtensionContext | undefined;
@@ -37,7 +38,7 @@ function render(chime = false): void {
     ? { value: pending.size, tooltip: `${pending.size} pending approval(s)` }
     : undefined;
   const logo = extensionUri
-    ? view.webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'media','muse-logo.png')).toString()
+    ? view.webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'icon.png')).toString()
     : '';
   const cards = [...pending.values()].map((p) => `
     <article class="card ${p.destructive ? 'danger' : ''}">
@@ -52,12 +53,6 @@ function render(chime = false): void {
         <button class="deny" data-id="${p.id}" data-action="">Deny</button>
       </div>
     </article>`).join('');
-  const hist = history.slice(-8).reverse().map((h) => `
-    <div class="hist">
-      <span class="dot ${h.ok ? 'dot-ok' : 'dot-no'}"></span>
-      <span class="hist-title">${esc(h.title)}</span>
-      <span class="hist-meta">${esc(h.decision)} · ${esc(h.time)}</span>
-    </div>`).join('');
   view.webview.html = `<!DOCTYPE html><html><head><meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${view.webview.cspSource}; style-src 'unsafe-inline'; script-src 'unsafe-inline';">
   <style>
@@ -65,7 +60,7 @@ function render(chime = false): void {
     *{box-sizing:border-box}
     body{font-family:var(--vscode-font-family);color:var(--vscode-foreground);margin:0;padding:14px 14px 20px;font-size:13px;background:transparent}
     header{display:flex;align-items:center;gap:11px;padding:2px 2px 14px;border-bottom:1px solid var(--vscode-panel-border);margin-bottom:14px}
-    header img{width:40px;height:40px;flex:none}
+    header img{width:34px;height:34px;border-radius:9px;flex:none;box-shadow:0 2px 10px rgba(0,105,230,.35)}
     .brand-name{font-size:15px;font-weight:650;letter-spacing:.01em;line-height:1.15}
     .brand-sub{font-size:11px;opacity:.62;margin-top:2px}
     .spacer{flex:1}
@@ -95,7 +90,7 @@ function render(chime = false): void {
     .deny{background:transparent;color:var(--vscode-errorForeground);border:1px solid var(--vscode-panel-border);margin-left:auto}
     .deny:hover{background:rgba(244,71,71,.12)}
     .empty{text-align:center;padding:34px 14px 26px;opacity:.9}
-    .empty img{width:64px;height:64px;opacity:.95;margin-bottom:10px}
+    .empty img{width:52px;height:52px;border-radius:14px;opacity:.92;margin-bottom:13px;box-shadow:0 4px 16px rgba(0,105,230,.28)}
     .empty .e-title{font-weight:620;font-size:13.5px;margin-bottom:6px}
     .empty .e-sub{font-size:12px;opacity:.62;line-height:1.6;max-width:260px;margin:0 auto}
     h3{font-size:10.5px;text-transform:uppercase;letter-spacing:.1em;opacity:.55;margin:18px 2px 9px;font-weight:700}
@@ -113,7 +108,6 @@ function render(chime = false): void {
     <span class="status ${pending.size ? 'waiting' : ''}"><span class="pulse"></span>${pending.size ? `${pending.size} waiting` : 'Idle'}</span>
   </header>
   ${pending.size ? cards : `<div class="empty">${logo ? `<img src="${logo}" alt="">` : ''}<div class="e-title">All clear</div><div class="e-sub">When Muse asks to run a command or apply a change, the request will appear here for your approval.</div></div>`}
-  ${history.length ? `<h3>Recent decisions</h3>${hist}` : ''}
   <script>
     const vscode = acquireVsCodeApi();
     document.querySelectorAll('button[data-id]').forEach((b) => b.addEventListener('click', () => {
@@ -137,6 +131,41 @@ function render(chime = false): void {
       });
     } catch (e) {}` : ''}
   </script></body></html>`;
+}
+
+
+function renderHistory(): void {
+  if (!historyView) return;
+  const items = history.slice(-30).reverse().map((h, i, arr) => `
+    <div class="tl-item">
+      <div class="tl-rail"><span class="tl-dot ${h.ok ? 'ok' : 'no'}">${h.ok ? '✓' : '✕'}</span>${i < arr.length - 1 ? '<span class="tl-line"></span>' : ''}</div>
+      <div class="tl-body">
+        <div class="tl-title">${esc(h.title)}</div>
+        <div class="tl-meta"><span class="tl-badge ${h.ok ? 'ok' : 'no'}">${esc(h.decision)}</span><span>${esc(h.time)}</span></div>
+      </div>
+    </div>`).join('');
+  historyView.webview.html = `<!DOCTYPE html><html><head><meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline';">
+  <style>
+    *{box-sizing:border-box}
+    body{font-family:var(--vscode-font-family);color:var(--vscode-foreground);margin:0;padding:12px 14px 18px;font-size:13px}
+    .tl-item{display:flex;gap:11px;animation:in .25s ease}
+    @keyframes in{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+    .tl-rail{display:flex;flex-direction:column;align-items:center;flex:none}
+    .tl-dot{width:19px;height:19px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;color:#fff;flex:none}
+    .tl-dot.ok{background:linear-gradient(135deg,#2ea043,#3fb950)}
+    .tl-dot.no{background:linear-gradient(135deg,#d73a49,#f85149)}
+    .tl-line{width:2px;flex:1;min-height:14px;background:var(--vscode-panel-border);border-radius:2px;margin:3px 0}
+    .tl-body{flex:1;min-width:0;padding-bottom:16px}
+    .tl-title{font-size:12.5px;font-weight:560;line-height:1.45;word-break:break-word}
+    .tl-meta{display:flex;align-items:center;gap:8px;margin-top:5px;font-size:11px;opacity:.62}
+    .tl-badge{font-weight:700;padding:2px 8px;border-radius:999px;font-size:10px}
+    .tl-badge.ok{color:#3fb950;background:rgba(46,160,67,.14)}
+    .tl-badge.no{color:#f85149;background:rgba(248,81,73,.13)}
+    .empty{text-align:center;padding:26px 12px;opacity:.62;font-size:12px;line-height:1.6}
+  </style></head><body>
+  ${history.length ? items : '<div class="empty">No decisions yet.<br>Approved and denied requests will appear here as a timeline.</div>'}
+  </body></html>`;
 }
 /** Play the approval chime through the OS. Webview AudioContext is
  * autoplay-blocked without a user gesture, so it cannot be relied on. */
@@ -173,6 +202,7 @@ export function decideApproval(id: string, action: string | undefined): boolean 
   });
   if (history.length > 50) history.splice(0, history.length - 50);
   render();
+  renderHistory();
   p.resolve(action);
   return true;
 }
@@ -200,7 +230,15 @@ export function listPendingApprovals(): ApprovalRequest[] {
   return [...pending.values()].map(({ resolve, timer, ...rest }) => rest);
 }
 class MusePanelProvider implements vscode.WebviewViewProvider {
+  constructor(private readonly kind: 'approvals' | 'history') {}
   resolveWebviewView(webviewView: vscode.WebviewView): void {
+    if (this.kind === 'history') {
+      historyView = webviewView;
+      webviewView.webview.options = { enableScripts: false };
+      webviewView.onDidDispose(() => { if (historyView === webviewView) historyView = undefined; });
+      renderHistory();
+      return;
+    }
     view = webviewView;
     webviewView.webview.options = {
       enableScripts: true,
@@ -223,9 +261,13 @@ export function registerMusePanel(context: vscode.ExtensionContext): void {
   extensionUri = context.extensionUri;
   panelContext = context;
   soundOn = context.globalState.get<boolean>('museVscode.approvalSound', true);
-  const provider = new MusePanelProvider();
+  const provider = new MusePanelProvider('approvals');
+  const historyProvider = new MusePanelProvider('history');
   context.subscriptions.push(
     vscode.window.registerWebviewViewProvider('museVscode.panel', provider, {
+      webviewOptions: { retainContextWhenHidden: true },
+    }),
+    vscode.window.registerWebviewViewProvider('museVscode.history', historyProvider, {
       webviewOptions: { retainContextWhenHidden: true },
     }),
   );
