@@ -1,4 +1,6 @@
 import * as vscode from 'vscode';
+import { spawn } from 'child_process';
+import * as path from 'path';
 
 export interface ApprovalRequest {
   id: string;
@@ -136,6 +138,28 @@ function render(chime = false): void {
     } catch (e) {}` : ''}
   </script></body></html>`;
 }
+/** Play the approval chime through the OS. Webview AudioContext is
+ * autoplay-blocked without a user gesture, so it cannot be relied on. */
+function playChime(): void {
+  if (!soundOn || !extensionUri) return;
+  try {
+    const file = path.join(extensionUri.fsPath, 'media', 'chime.wav');
+    const candidates: [string, string[]][] =
+      process.platform === 'win32'
+        ? [['powershell.exe', ['-NoProfile', '-Command', `(New-Object Media.SoundPlayer '${file.replace(/'/g, "''")}').PlaySync()`]]]
+        : process.platform === 'darwin'
+          ? [['afplay', [file]]]
+          : [['paplay', [file]], ['pw-play', [file]], ['aplay', ['-q', file]]];
+    const tryNext = (i: number): void => {
+      if (i >= candidates.length) return;
+      const [cmd, args] = candidates[i];
+      const child = spawn(cmd, args, { stdio: 'ignore', detached: true });
+      child.on('error', () => tryNext(i + 1));
+      child.unref();
+    };
+    tryNext(0);
+  } catch { /* sound must never break approvals */ }
+}
 export function decideApproval(id: string, action: string | undefined): boolean {
   const p = pending.get(id);
   if (!p) return false;
@@ -166,9 +190,10 @@ export async function requestApproval(
     timer.unref?.();
     pending.set(id, { id, title, detail, actions, destructive, createdAt: Date.now(), resolve, timer });
   });
-  render(true);
+  playChime();
+  render();
   try { await vscode.commands.executeCommand('museVscode.panel.focus'); } catch { /* panel unavailable */ }
-  render(true);
+  render();
   return promise;
 }
 export function listPendingApprovals(): ApprovalRequest[] {
