@@ -15,7 +15,7 @@ interface Pending extends ApprovalRequest {
   timer: NodeJS.Timeout;
 }
 const pending = new Map<string, Pending>();
-const history: { title: string; decision: string; time: string; ok: boolean }[] = [];
+const history: { title: string; detail: string; decision: string; time: string; ok: boolean; destructive?: boolean }[] = [];
 let seq = 0;
 let view: vscode.WebviewView | undefined;
 let historyView: vscode.WebviewView | undefined;
@@ -140,6 +140,11 @@ function renderHistory(): void {
     <div class="tl-item">
       <div class="tl-rail"><span class="tl-dot ${h.ok ? 'ok' : 'no'}">${h.ok ? '✓' : '✕'}</span>${i < arr.length - 1 ? '<span class="tl-line"></span>' : ''}</div>
       <div class="tl-body">
+        <div class="tl-hover">
+          <div class="th-title">${esc(h.title)}</div>
+          <div class="th-meta"><span class="tl-badge ${h.ok ? 'ok' : 'no'}">${esc(h.decision)}</span><span>${esc(h.time)}</span>${h.destructive ? '<span class="th-danger">Destructive</span>' : ''}</div>
+          ${h.detail ? `<pre>${esc(h.detail)}</pre>` : '<div class="th-none">No extra detail for this decision.</div>'}
+        </div>
         <div class="tl-title">${esc(h.title)}</div>
         <div class="tl-meta"><span class="tl-badge ${h.ok ? 'ok' : 'no'}">${esc(h.decision)}</span><span>${esc(h.time)}</span></div>
       </div>
@@ -163,6 +168,15 @@ function renderHistory(): void {
     .tl-badge.ok{color:#3fb950;background:rgba(46,160,67,.14)}
     .tl-badge.no{color:#f85149;background:rgba(248,81,73,.13)}
     .empty{text-align:center;padding:26px 12px;opacity:.62;font-size:12px;line-height:1.6}
+    .tl-body{position:relative}
+    .tl-item:hover .tl-title{color:var(--vscode-textLink-foreground)}
+    .tl-hover{display:none;position:absolute;left:0;right:0;top:calc(100% - 6px);z-index:20;background:var(--vscode-editorHoverWidget-background);border:1px solid var(--vscode-editorHoverWidget-border);border-radius:10px;padding:12px;color:var(--vscode-editorHoverWidget-foreground)}
+    .tl-item:hover .tl-hover{display:block;animation:in .18s ease}
+    .th-title{font-weight:650;font-size:12.5px;line-height:1.45;word-break:break-word}
+    .th-meta{display:flex;gap:8px;align-items:center;margin:7px 0;font-size:11px;opacity:.85}
+    .th-danger{color:#f85149;font-weight:700}
+    .th-none{font-size:11.5px;opacity:.65}
+    .tl-hover pre{white-space:pre-wrap;word-break:break-word;background:var(--vscode-textCodeBlock-background);border:1px solid var(--vscode-panel-border);padding:9px;border-radius:8px;max-height:240px;overflow:auto;font-family:var(--vscode-editor-font-family);font-size:11.5px;line-height:1.5;margin:0}
   </style></head><body>
   ${history.length ? items : '<div class="empty">No decisions yet.<br>Approved and denied requests will appear here as a timeline.</div>'}
   </body></html>`;
@@ -196,6 +210,8 @@ export function decideApproval(id: string, action: string | undefined): boolean 
   clearTimeout(p.timer);
   history.push({
     title: p.title,
+    detail: p.detail,
+    destructive: p.destructive,
     decision: action ?? 'Denied',
     time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     ok: Boolean(action),

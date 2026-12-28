@@ -224,7 +224,7 @@ async function closeDiffs(ids: string[]): Promise<void> {
     for (const tab of [...group.tabs]) {
       const input = tab.input as { modified?: vscode.Uri; uri?: vscode.Uri } | undefined;
       const modified = input?.modified?.toString() ?? '';
-      if (modified.startsWith('muse-proposed:')) {
+      if (modified.startsWith('muse-proposed:') && ids.some((id) => modified.endsWith('?' + id))) {
         uris.add(modified);
         await vscode.window.tabGroups.close(tab);
       }
