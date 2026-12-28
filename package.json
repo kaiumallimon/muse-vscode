@@ -95,15 +95,18 @@
         {
           "id": "museVscode.panel",
           "name": "Approvals",
-          "type": "webview"
+          "type": "webview",
+          "icon": "media/muse.svg"
         },
         {
           "id": "museVscode.history",
-          "name": "Recent Decisions"
+          "name": "Recent Decisions",
+          "icon": "media/muse.svg"
         },
         {
           "id": "museVscode.log",
-          "name": "Log"
+          "name": "Log",
+          "icon": "media/muse.svg"
         }
       ]
     }
@@ -127,7 +130,7 @@
     "test": "npm run compile && node --test test/core.test.js test/autopilot.test.js test/patch.test.js",
     "watch": "tsc -watch -p ./"
   },
-  "version": "0.29.0",
+  "version": "0.29.1",
   "icon": "icon.png",
   "license": "MIT",
   "keywords": [
