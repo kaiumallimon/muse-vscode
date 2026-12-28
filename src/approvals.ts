@@ -186,7 +186,7 @@ class LogTreeProvider implements vscode.TreeDataProvider<vscode.TreeItem> {
     return lines.slice(-60).reverse().map((line) => {
       let e: LogEntry = {};
       try { e = JSON.parse(line) as LogEntry; } catch { e = { action: line.slice(0, 80) }; }
-      const action = String(e.action ?? 'activity');
+      const action = String(e.tool ?? e.action ?? 'activity');
       const target = String(e.path ?? e.command ?? (Array.isArray(e.files) ? e.files.join(', ') : '') ?? '');
       const when = e.time ? new Date(String(e.time)) : undefined;
       const time = when && !isNaN(when.getTime())
