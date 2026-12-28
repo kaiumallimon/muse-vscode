@@ -100,6 +100,10 @@
         {
           "id": "museVscode.history",
           "name": "Recent Decisions"
+        },
+        {
+          "id": "museVscode.log",
+          "name": "Log"
         }
       ]
     }
@@ -123,7 +127,7 @@
     "test": "npm run compile && node --test test/core.test.js test/autopilot.test.js test/patch.test.js",
     "watch": "tsc -watch -p ./"
   },
-  "version": "0.28.0",
+  "version": "0.29.0",
   "icon": "icon.png",
   "license": "MIT",
   "keywords": [

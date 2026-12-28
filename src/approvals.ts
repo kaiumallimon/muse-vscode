@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { spawn } from 'child_process';
 import * as path from 'path';
+import * as fs from 'fs';
 
 export interface ApprovalRequest {
   id: string;
@@ -164,7 +165,52 @@ class HistoryTreeProvider implements vscode.TreeDataProvider<vscode.TreeItem> {
   }
 }
 const historyTree = new HistoryTreeProvider();
-function renderHistory(): void { historyTree.refresh(); }
+interface LogEntry { time?: string; action?: string; [k: string]: unknown }
+class LogTreeProvider implements vscode.TreeDataProvider<vscode.TreeItem> {
+  private emitter = new vscode.EventEmitter<void>();
+  readonly onDidChangeTreeData = this.emitter.event;
+  refresh(): void { this.emitter.fire(); }
+  getTreeItem(item: vscode.TreeItem): vscode.TreeItem { return item; }
+  getChildren(): vscode.TreeItem[] {
+    const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+    if (!root) return [new vscode.TreeItem('No workspace open')];
+    const file = path.join(root, '.muse-vscode', 'autopilot-audit.log');
+    let lines: string[] = [];
+    try { lines = fs.readFileSync(file, 'utf8').trim().split('\n').filter(Boolean); } catch { /* no log yet */ }
+    if (!lines.length) {
+      const empty = new vscode.TreeItem('No log entries yet');
+      empty.description = 'Project activity will appear here';
+      empty.iconPath = new vscode.ThemeIcon('output');
+      return [empty];
+    }
+    return lines.slice(-60).reverse().map((line) => {
+      let e: LogEntry = {};
+      try { e = JSON.parse(line) as LogEntry; } catch { e = { action: line.slice(0, 80) }; }
+      const action = String(e.action ?? 'activity');
+      const target = String(e.path ?? e.command ?? (Array.isArray(e.files) ? e.files.join(', ') : '') ?? '');
+      const when = e.time ? new Date(String(e.time)) : undefined;
+      const time = when && !isNaN(when.getTime())
+        ? when.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+        : '';
+      const item = new vscode.TreeItem(target ? `${action} — ${target}` : action);
+      item.description = time;
+      item.iconPath = new vscode.ThemeIcon(
+        action.includes('terminal') ? 'terminal'
+        : action.includes('write') || action.includes('edit') ? 'edit'
+        : action.includes('delete') ? 'trash'
+        : action.includes('rename') ? 'arrow-right'
+        : action.includes('undo') ? 'discard' : 'circle-outline');
+      const md = new vscode.MarkdownString(undefined, true);
+      md.appendMarkdown(`**${action}**${time ? ` · ${time}` : ''}\n\n`);
+      md.appendCodeblock(JSON.stringify(e, null, 2).slice(0, 4000), 'json');
+      item.tooltip = md;
+      return item;
+    });
+  }
+}
+const logTree = new LogTreeProvider();
+
+function renderHistory(): void { historyTree.refresh(); logTree.refresh(); }
 /** Play the approval chime through the OS. Webview AudioContext is
  * autoplay-blocked without a user gesture, so it cannot be relied on. */
 function playChime(): void {
@@ -200,7 +246,8 @@ export function decideApproval(id: string, action: string | undefined): boolean 
     time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     ok: Boolean(action),
   });
-  if (history.length > 50) history.splice(0, history.length - 50);
+  if (history.length > 100) history.splice(0, history.length - 100);
+  void panelContext?.workspaceState.update('museVscode.decisions', history);
   render();
   renderHistory();
   p.resolve(action);
@@ -252,12 +299,19 @@ class MusePanelProvider implements vscode.WebviewViewProvider {
 export function registerMusePanel(context: vscode.ExtensionContext): void {
   extensionUri = context.extensionUri;
   panelContext = context;
+  const watcher = vscode.workspace.createFileSystemWatcher('**/.muse-vscode/autopilot-audit.log');
+  watcher.onDidChange(() => logTree.refresh());
+  watcher.onDidCreate(() => logTree.refresh());
+  context.subscriptions.push(watcher);
   soundOn = context.globalState.get<boolean>('museVscode.approvalSound', true);
+  const saved = context.workspaceState.get<typeof history>('museVscode.decisions', []);
+  history.splice(0, history.length, ...saved.slice(-100));
   const provider = new MusePanelProvider();
   context.subscriptions.push(
     vscode.window.registerWebviewViewProvider('museVscode.panel', provider, {
       webviewOptions: { retainContextWhenHidden: true },
     }),
     vscode.window.registerTreeDataProvider('museVscode.history', historyTree),
+    vscode.window.registerTreeDataProvider('museVscode.log', logTree),
   );
 }
