@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.23.2 - 2026-12-29
+
+### Fixed
+- Crash hardening: the extension host no longer dies on tool/server failures. Added uncaughtException/unhandledRejection guards, request body cap (2 MB), max 4 concurrent tool calls, server/request/response error handlers with timeouts, guarded sendJson, spawn error handling for visible jobs (max 4 running, output/emitter cleanup), lower terminal maxBuffer with SIGKILL on timeout, and file watcher now ignores build/.dart_tool/ephemeral/out noise.
+
 ## 0.23.1 - 2026-12-27
 
 ### Fixed

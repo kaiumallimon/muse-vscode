@@ -33,6 +33,23 @@ interface ToolDef {
   inputSchema: Record<string, unknown>;
 }
 
+
+// Crash guards: a tool/server failure must never take down the extension host.
+let crashGuardsInstalled = false;
+function installCrashGuards(): void {
+  if (crashGuardsInstalled) return;
+  crashGuardsInstalled = true;
+  process.on('uncaughtException', (err) => {
+    console.error('[muse-vscode] uncaughtException (swallowed):', err);
+  });
+  process.on('unhandledRejection', (reason) => {
+    console.error('[muse-vscode] unhandledRejection (swallowed):', reason);
+  });
+}
+const MAX_BODY_BYTES = 2 * 1024 * 1024;
+let activeToolCalls = 0;
+const MAX_CONCURRENT_TOOLS = 4;
+
 const TOOLS: ToolDef[] = [
   {
     name: 'workspace_info',
@@ -539,9 +556,15 @@ async function getOrCreateToken(): Promise<string> {
 }
 
 function sendJson(res: http.ServerResponse, status: number, body: unknown): void {
-  const payload = JSON.stringify(body);
-  res.writeHead(status, { 'Content-Type': 'application/json' });
-  res.end(payload);
+  try {
+    if (res.writableEnded || res.destroyed) return;
+    const payload = JSON.stringify(body);
+    if (!res.headersSent) res.writeHead(status, { 'Content-Type': 'application/json' });
+    res.end(payload);
+  } catch (err) {
+    console.error('[muse-vscode] sendJson failed:', err);
+    try { res.destroy(); } catch { /* already gone */ }
+  }
 }
 
 async function handleRequest(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
@@ -567,7 +590,16 @@ async function handleRequest(req: http.IncomingMessage, res: http.ServerResponse
 
   if (req.method === 'POST' && url.pathname === '/mcp') {
     const chunks: Buffer[] = [];
-    for await (const chunk of req) chunks.push(chunk as Buffer);
+    let bodyBytes = 0;
+    for await (const chunk of req) {
+      bodyBytes += (chunk as Buffer).length;
+      if (bodyBytes > MAX_BODY_BYTES) {
+        sendJson(res, 413, { error: 'request body too large' });
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk as Buffer);
+    }
     let body: { id?: unknown; method?: string; params?: Record<string, unknown> };
     try {
       body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
@@ -581,10 +613,20 @@ async function handleRequest(req: http.IncomingMessage, res: http.ServerResponse
         sendJson(res, 200, { jsonrpc: '2.0', id, result: { tools: TOOLS } });
       } else if (body.method === 'tools/call') {
         const params = body.params ?? {};
-        const result = await callTool(
+        if (activeToolCalls >= MAX_CONCURRENT_TOOLS) {
+          sendJson(res, 200, { jsonrpc: '2.0', id, result: { isError: true, content: [{ type: 'text', text: 'Busy: too many concurrent tool calls. Retry shortly.' }] } });
+          return;
+        }
+        activeToolCalls++;
+        let result: unknown;
+        try {
+          result = await callTool(
           String(params.name ?? ''),
           (params.arguments as Record<string, unknown>) ?? {},
-        );
+          );
+        } finally {
+          activeToolCalls--;
+        }
         sendJson(res, 200, {
           jsonrpc: '2.0',
           id,
@@ -655,10 +697,21 @@ async function startServer(): Promise<void> {
   await getOrCreateToken();
   const port = vscode.workspace.getConfiguration('museVscode').get<number>('port') ?? 17321;
   server = http.createServer((req, res) => {
+    req.on('error', (err) => console.error('[muse-vscode] request error:', err));
+    res.on('error', (err) => console.error('[muse-vscode] response error:', err));
     handleRequest(req, res).catch((err) => {
+      console.error('[muse-vscode] handleRequest failed:', err);
       sendJson(res, 500, { error: err instanceof Error ? err.message : String(err) });
     });
   });
+  server.on('error', (err) => console.error('[muse-vscode] server error:', err));
+  server.on('clientError', (err, socket) => {
+    console.error('[muse-vscode] client error:', err);
+    try { socket.destroy(); } catch { /* already gone */ }
+  });
+  server.requestTimeout = 330_000;
+  server.headersTimeout = 30_000;
+  server.keepAliveTimeout = 5_000;
   await new Promise<void>((resolve, reject) => {
     server!.once('error', reject);
     // Loopback only in Phase 1. Tailscale Serve will proxy to this in Phase 2.
@@ -675,6 +728,7 @@ async function stopServer(): Promise<void> {
 }
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
+  installCrashGuards();
   const roots0 = vscode.workspace.workspaceFolders?.map(f=>f.uri.fsPath) ?? [];
   if (roots0[0]) context.subscriptions.push(...startWatching(roots0[0]));
   extensionContext = context;

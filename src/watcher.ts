@@ -8,7 +8,7 @@ const MAX = 200;
 function push(type: ChangeEvent['type'], root: string, fsPath: string) {
   const file = toRelative(root, fsPath);
   if (file.startsWith('..') || isBlockedPath(file)) return;
-  if (file.startsWith('.muse-vscode') || file.includes('node_modules') || file.startsWith('.git')) return;
+  if (file.startsWith('.muse-vscode') || file.includes('node_modules') || file.startsWith('.git') || file.startsWith('build/') || file.includes('/build/') || file.startsWith('.dart_tool') || file.includes('ephemeral') || file.startsWith('out/')) return;
   const last = events[events.length-1];
   if (last && last.file===file && last.type===type && Date.now()-Date.parse(last.time)<1000) return;
   events.push({ time: new Date().toISOString(), type, file });

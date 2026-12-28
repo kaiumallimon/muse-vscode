@@ -83,7 +83,7 @@ export async function runTerminalCommand(
   return new Promise((resolve) => {
     exec(
       cmd,
-      { cwd: root, timeout: timeoutMs, maxBuffer: 8 * 1024 * 1024, windowsHide: true },
+      { cwd: root, timeout: timeoutMs, maxBuffer: 2 * 1024 * 1024, killSignal: 'SIGKILL', windowsHide: true },
       (err, stdout, stderr) => {
         const e = err as (Error & { code?: number; killed?: boolean }) | null;
         resolve({
@@ -111,7 +111,9 @@ export async function startJob(root:string,command:string):Promise<unknown>{
   const { spawn }=await import('child_process');
   const shell=process.platform==='win32'?'powershell.exe':(process.env.SHELL||'/bin/sh');
   const args=process.platform==='win32'?['-NoProfile','-Command',cmd]:['-lc',cmd];
+  if([...jobs.values()].filter(j=>!j.done).length>=4) throw new Error('Too many running jobs (max 4).');
   const child=spawn(shell,args,{cwd:root});
+  child.on('error',(err)=>{job.done=true; job.exitCode=null; try{writeEmitter.fire(`\r\n\x1b[31m[spawn error: ${err.message}]\x1b[0m\r\n`);}catch{}});
   const pty:vscode.Pseudoterminal={
     onDidWrite:writeEmitter.event,
     open:()=>{writeEmitter.fire(`\x1b[36m$ ${cmd}\x1b[0m\r\n`);},
@@ -120,9 +122,9 @@ export async function startJob(root:string,command:string):Promise<unknown>{
   };
   job.terminal=vscode.window.createTerminal({name:`Muse ${id}`,pty});
   job.terminal.show(true);
-  const push=(chunk:Buffer)=>{const s=chunk.toString(); job.output=(job.output+s).slice(-200000); writeEmitter.fire(s.replace(/\n/g,'\r\n'));};
+  const push=(chunk:Buffer)=>{try{const s=chunk.toString(); job.output=(job.output+s).slice(-200000); writeEmitter.fire(s.replace(/\n/g,'\r\n'));}catch{}};
   child.stdout.on('data',push); child.stderr.on('data',push);
-  child.on('close',(code)=>{job.done=true; job.exitCode=code; writeEmitter.fire(`\r\n\x1b[36m[exit ${code}]\x1b[0m\r\n`);});
+  child.on('close',(code)=>{job.done=true; job.exitCode=code; try{writeEmitter.fire(`\r\n\x1b[36m[exit ${code}]\x1b[0m\r\n`);}catch{} setTimeout(()=>{jobs.delete(id); try{writeEmitter.dispose();}catch{}},10*60*1000).unref?.();});
   jobs.set(id,job);
   return {id,command:cmd,visible:true};
 }
