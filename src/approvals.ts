@@ -35,7 +35,7 @@ function render(chime = false): void {
     ? { value: pending.size, tooltip: `${pending.size} pending approval(s)` }
     : undefined;
   const logo = extensionUri
-    ? view.webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'icon.png')).toString()
+    ? view.webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'media','muse-logo.png')).toString()
     : '';
   const cards = [...pending.values()].map((p) => `
     <article class="card ${p.destructive ? 'danger' : ''}">
@@ -63,7 +63,7 @@ function render(chime = false): void {
     *{box-sizing:border-box}
     body{font-family:var(--vscode-font-family);color:var(--vscode-foreground);margin:0;padding:14px 14px 20px;font-size:13px;background:transparent}
     header{display:flex;align-items:center;gap:11px;padding:2px 2px 14px;border-bottom:1px solid var(--vscode-panel-border);margin-bottom:14px}
-    header img{width:34px;height:34px;border-radius:9px;flex:none;box-shadow:0 2px 10px rgba(0,105,230,.35)}
+    header img{width:40px;height:40px;flex:none}
     .brand-name{font-size:15px;font-weight:650;letter-spacing:.01em;line-height:1.15}
     .brand-sub{font-size:11px;opacity:.62;margin-top:2px}
     .spacer{flex:1}
@@ -93,7 +93,7 @@ function render(chime = false): void {
     .deny{background:transparent;color:var(--vscode-errorForeground);border:1px solid var(--vscode-panel-border);margin-left:auto}
     .deny:hover{background:rgba(244,71,71,.12)}
     .empty{text-align:center;padding:34px 14px 26px;opacity:.9}
-    .empty img{width:52px;height:52px;border-radius:14px;opacity:.92;margin-bottom:13px;box-shadow:0 4px 16px rgba(0,105,230,.28)}
+    .empty img{width:64px;height:64px;opacity:.95;margin-bottom:10px}
     .empty .e-title{font-weight:620;font-size:13.5px;margin-bottom:6px}
     .empty .e-sub{font-size:12px;opacity:.62;line-height:1.6;max-width:260px;margin:0 auto}
     h3{font-size:10.5px;text-transform:uppercase;letter-spacing:.1em;opacity:.55;margin:18px 2px 9px;font-weight:700}
