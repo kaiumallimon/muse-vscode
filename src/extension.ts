@@ -9,6 +9,7 @@ import { deleteFile, renameFile } from './fileops';
 import { startWatching, recentChanges } from './watcher';
 import { goDefinition, findReferences, renameSymbol, listCodeActions, applyCodeAction, selectionContext, formatDocument, workspaceSymbols, searchReplacePreview, searchReplaceApply, runTests } from './navigation';
 import { autopilotConfig, auditLog } from './autopilot';
+import { registerMusePanel, listPendingApprovals, decideApproval } from './approvals';
 import * as path from 'path';
 import {
   EXCLUDE_GLOB,
@@ -135,6 +136,8 @@ const TOOLS: ToolDef[] = [
   { name: 'search_replace_preview', description: 'Preview exact-text replace across workspace: files, counts, lines. No changes.', inputSchema: { type: 'object', properties: { find: { type: 'string' }, replace: { type: 'string' } }, required: ['find','replace'] } },
   { name: 'search_replace_apply', description: 'Apply exact-text replace across workspace. Asks user approval modal with preview.', inputSchema: { type: 'object', properties: { find: { type: 'string' }, replace: { type: 'string' } }, required: ['find','replace'] } },
   { name: 'run_tests', description: 'Run project tests, auto-detect npm/flutter/pytest/cargo or pass command. Returns pass/fail.', inputSchema: { type: 'object', properties: { command: { type: 'string' } } } },
+  { name: 'pending_approvals', description: 'List approvals waiting in the Muse panel (for mobile relay).', inputSchema: { type: 'object', properties: {} } },
+  { name: 'resolve_approval', description: 'Resolve a pending panel approval by id with an action, or omit action to deny. For mobile relay; only the exact shown action.', inputSchema: { type: 'object', properties: { id: { type: 'string' }, action: { type: 'string' } }, required: ['id'] } },
   {
     name: 'propose_write',
     description:
@@ -541,6 +544,12 @@ async function callTool(name: string, args: Record<string, unknown>): Promise<un
       editor.revealRange(new vscode.Range(pos, pos), vscode.TextEditorRevealType.InCenter);
       return { opened: relPath, line, column };
     }
+    case 'pending_approvals':
+      return { pending: listPendingApprovals() };
+    case 'resolve_approval': {
+      const ok = decideApproval(String(args.id ?? ''), args.action ? String(args.action) : undefined);
+      return { resolved: ok };
+    }
     default:
       fail(`Unknown tool: ${name}`);
   }
@@ -729,6 +738,7 @@ async function stopServer(): Promise<void> {
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
   installCrashGuards();
+  registerMusePanel(context);
   const roots0 = vscode.workspace.workspaceFolders?.map(f=>f.uri.fsPath) ?? [];
   if (roots0[0]) context.subscriptions.push(...startWatching(roots0[0]));
   extensionContext = context;

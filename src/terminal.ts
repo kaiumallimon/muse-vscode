@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { requestApproval } from './approvals';
 import { exec } from 'child_process';
 import {
   autopilotConfig,
@@ -49,11 +50,11 @@ export async function assertCommandAllowed(
     await auditLog(root, { action: 'terminal', command: cmd, autopilot: true });
   }
   if (!autopiloted && (destructive || !sessionAllowed)) {
-    const choice = await vscode.window.showWarningMessage(
-      `Muse wants to run a ${label}${destructive ? ' (DESTRUCTIVE - always asks)' : ''} in ${root}`,
-      { modal: true, detail: dialogPreview(cmd) },
-      'Run once',
-      'Allow for this session',
+    const choice = await requestApproval(
+      `Run ${label}${destructive ? ' (DESTRUCTIVE - always asks)' : ''} in ${root}`,
+      dialogPreview(cmd, 2000),
+      ['Run once', 'Allow for this session'],
+      destructive,
     );
     if (choice === 'Allow for this session') {
       sessionAllowed = true;

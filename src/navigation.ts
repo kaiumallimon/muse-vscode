@@ -1,5 +1,6 @@
 
 import * as vscode from 'vscode';
+import { requestApproval } from './approvals';
 import { dialogPreview, dialogList } from './core';
 import { isBlockedPath, resolveInsideWorkspace, toRelative } from './core';
 
@@ -34,7 +35,7 @@ export async function renameSymbol(root:string,path:string,line:number,column:nu
   if(!edit) throw new Error('Rename not available here.');
   const files=edit.entries().map(([uri])=>toRelative(root,uri.fsPath));
   if(files.some(f=>isBlockedPath(f))) throw new Error('Rename touches blocked file.');
-  const choice=await vscode.window.showWarningMessage(`Muse wants to rename symbol to ${newName} in ${files.length} file(s)`,{modal:true,detail:dialogList(files)},'Apply rename');
+  const choice=await requestApproval(`Rename symbol to ${newName} in ${files.length} file(s)?`,dialogList(files,20),['Apply rename']);
   if(choice!=='Apply rename') throw new Error('Rename denied by user.');
   const ok=await vscode.workspace.applyEdit(edit);
   return {renamed:ok,newName,files};
@@ -52,7 +53,7 @@ export async function applyCodeAction(root:string,path:string,line:number,column
   const actions=await vscode.commands.executeCommand<(vscode.CodeAction|vscode.Command)[]>('vscode.executeCodeActionProvider',doc.uri,range);
   const action=(actions??[]).find(a=>a.title===title) as vscode.CodeAction|undefined;
   if(!action) throw new Error(`Code action not found: ${title}. List first.`);
-  const choice=await vscode.window.showWarningMessage(`Muse wants to apply quick fix:\n\n${title}\n\nin ${path}`,{modal:true},'Apply fix');
+  const choice=await requestApproval('Apply quick fix?',`${title}\n\nin ${path}`,['Apply fix']);
   if(choice!=='Apply fix') throw new Error('Quick fix denied by user.');
   if(action.edit) await vscode.workspace.applyEdit(action.edit);
   if(action.command) await vscode.commands.executeCommand(action.command.command,...(action.command.arguments??[]));
@@ -127,7 +128,7 @@ export async function searchReplaceApply(root:string,find:string,replace:string)
   const preview=await searchReplacePreview(root,find,replace);
   if(!preview.files) return {applied:false,...preview};
   const summary=dialogList(preview.matches.map(m=>`${m.file} (${m.count})`));
-  const choice=await vscode.window.showWarningMessage(`Muse wants to replace ${preview.totalMatches} occurrence(s) in ${preview.files} file(s)`,{modal:true,detail:dialogPreview(`"${find}" -> "${replace}"\n\n${summary}`)},'Apply replace');
+  const choice=await requestApproval(`Replace ${preview.totalMatches} occurrence(s) in ${preview.files} file(s)?`,dialogPreview(`"${find}" -> "${replace}"\n\n${summary}`,2000),['Apply replace']);
   if(choice!=='Apply replace') throw new Error('Search replace denied by user.');
   for(const m of preview.matches){
     const abs=resolveInsideWorkspace(root,m.file); if(!abs) continue;

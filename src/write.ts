@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { requestApproval } from './approvals';
 import { dialogList } from './core';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -264,10 +265,10 @@ export async function proposeWrite(
   }
 
   const id = await openDiff(relPath, abs, content);
-  const choice = await vscode.window.showWarningMessage(
-    `Muse proposes changes to ${relPath}. Review the diff first.`,
-    { modal: true },
-    'Apply',
+  const choice = await requestApproval(
+    `Apply changes to ${relPath}?`,
+    'Review the diff tab first, then decide here.',
+    ['Apply'],
   );
   if (choice !== 'Apply') {
     await closeDiffs([id]);
@@ -349,10 +350,10 @@ export async function proposeBatch(
     const ids: string[] = [];
     for (const p of prepared) ids.push(await openDiff(p.relPath, p.abs, p.content));
     const list = dialogList(prepared.map((p) => p.relPath));
-    const choice = await vscode.window.showWarningMessage(
-      `Muse proposes changes to ${prepared.length} files. Review the diffs first.`,
-      { modal: true, detail: list },
-      'Apply All',
+    const choice = await requestApproval(
+      `Apply changes to ${prepared.length} files?`,
+      list + '\n\nReview the diff tabs first, then decide here.',
+      ['Apply All'],
     );
     if (choice !== 'Apply All') {
       await closeDiffs(ids);

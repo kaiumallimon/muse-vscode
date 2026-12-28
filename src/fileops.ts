@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { requestApproval } from './approvals';
 import * as fs from 'fs';
 import { isBlockedPath, resolveInsideWorkspace } from './core';
 import { autopilotWritesOn, auditLog } from './autopilot';
@@ -17,7 +18,7 @@ function checkPath(root: string, relPath: string): string {
 
 async function confirm(message: string, action: string): Promise<boolean> {
   if (autopilotWritesOn()) return true;
-  const choice = await vscode.window.showWarningMessage(message, { modal: true }, action);
+  const choice = await requestApproval(message, '', [action]);
   return choice === action;
 }
 

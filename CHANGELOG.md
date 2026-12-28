@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.24.0 - 2026-12-29
+
+### Added
+- Muse panel in the activity bar: approvals now appear as cards in the Muse window instead of modal dialogs. The panel auto-opens when Muse asks, shows a badge count, scrollable capped detail, Deny on every card, destructive requests highlighted, recent decisions history, and a 10-minute timeout that denies unattended requests. Terminal commands, writes, batch writes, rename/delete, symbol rename, quick fix, and search-replace all route through it. New `pending_approvals` / `resolve_approval` tools enable mobile-chat relay of the exact shown action.
+
 ## 0.23.2 - 2026-12-29
 
 ### Fixed

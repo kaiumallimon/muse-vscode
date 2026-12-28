@@ -80,6 +80,24 @@
         }
       },
       "title": "Muse VS Code"
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "museVscode",
+          "title": "Muse",
+          "icon": "media/muse.svg"
+        }
+      ]
+    },
+    "views": {
+      "museVscode": [
+        {
+          "id": "museVscode.panel",
+          "name": "Approvals",
+          "type": "webview"
+        }
+      ]
     }
   },
   "description": "Your Muse inside VS Code: live workspace access, approval-gated terminal and file writes over a private Tailscale network.",
@@ -101,7 +119,7 @@
     "test": "npm run compile && node --test test/core.test.js test/autopilot.test.js test/patch.test.js",
     "watch": "tsc -watch -p ./"
   },
-  "version": "0.23.2",
+  "version": "0.24.0",
   "icon": "icon.png",
   "license": "MIT",
   "keywords": [
