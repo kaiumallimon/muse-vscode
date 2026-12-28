@@ -1,4 +1,3 @@
-
 import * as vscode from 'vscode';
 
 export interface ApprovalRequest {
@@ -14,48 +13,127 @@ interface Pending extends ApprovalRequest {
   timer: NodeJS.Timeout;
 }
 const pending = new Map<string, Pending>();
-const history: { title: string; decision: string; time: string }[] = [];
+const history: { title: string; decision: string; time: string; ok: boolean }[] = [];
 let seq = 0;
-let provider: MusePanelProvider | undefined;
 let view: vscode.WebviewView | undefined;
+let extensionUri: vscode.Uri | undefined;
+let soundOn = true;
+let panelContext: vscode.ExtensionContext | undefined;
 
 function esc(s: string): string {
-  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
-function render(): void {
+function ago(ts: number): string {
+  const s = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (s < 5) return 'just now';
+  if (s < 60) return `${s}s ago`;
+  return `${Math.floor(s / 60)}m ago`;
+}
+function render(chime = false): void {
   if (!view) return;
-  view.badge = pending.size ? { value: pending.size, tooltip: `${pending.size} pending approval(s)` } : undefined;
-  const cards = [...pending.values()].map(p => `
-    <div class="card ${p.destructive ? 'danger' : ''}">
+  view.badge = pending.size
+    ? { value: pending.size, tooltip: `${pending.size} pending approval(s)` }
+    : undefined;
+  const logo = extensionUri
+    ? view.webview.asWebviewUri(vscode.Uri.joinPath(extensionUri, 'icon.png')).toString()
+    : '';
+  const cards = [...pending.values()].map((p) => `
+    <article class="card ${p.destructive ? 'danger' : ''}">
+      <div class="card-head">
+        <span class="kind ${p.destructive ? 'kind-danger' : ''}">${p.destructive ? 'Destructive' : 'Approval'}</span>
+        <span class="ago">${ago(p.createdAt)}</span>
+      </div>
       <div class="title">${esc(p.title)}</div>
       ${p.detail ? `<pre>${esc(p.detail)}</pre>` : ''}
-      <div class="row">${p.actions.map(a => `<button data-id="${p.id}" data-action="${esc(a)}">${esc(a)}</button>`).join('')}
-      <button class="ghost" data-id="${p.id}" data-action="">Deny</button></div>
+      <div class="row">
+        ${p.actions.map((a, i) => `<button class="${i === 0 ? 'primary' : 'secondary'}" data-id="${p.id}" data-action="${esc(a)}">${esc(a)}</button>`).join('')}
+        <button class="deny" data-id="${p.id}" data-action="">Deny</button>
+      </div>
+    </article>`).join('');
+  const hist = history.slice(-8).reverse().map((h) => `
+    <div class="hist">
+      <span class="dot ${h.ok ? 'dot-ok' : 'dot-no'}"></span>
+      <span class="hist-title">${esc(h.title)}</span>
+      <span class="hist-meta">${esc(h.decision)} · ${esc(h.time)}</span>
     </div>`).join('');
-  const hist = history.slice(-8).reverse().map(h =>
-    `<div class="hist"><span>${esc(h.time)}</span> ${esc(h.title)} — <b>${esc(h.decision)}</b></div>`).join('');
-  view.webview.html = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
-    body{font-family:var(--vscode-font-family);color:var(--vscode-foreground);padding:10px;font-size:13px}
-    .card{border:1px solid var(--vscode-panel-border);border-radius:10px;padding:12px;margin-bottom:10px;background:var(--vscode-editorWidget-background)}
+  view.webview.html = `<!DOCTYPE html><html><head><meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${view.webview.cspSource}; style-src 'unsafe-inline'; script-src 'unsafe-inline';">
+  <style>
+    :root{--brand:#0069e6;--brand2:#0080ff}
+    *{box-sizing:border-box}
+    body{font-family:var(--vscode-font-family);color:var(--vscode-foreground);margin:0;padding:14px 14px 20px;font-size:13px;background:transparent}
+    header{display:flex;align-items:center;gap:11px;padding:2px 2px 14px;border-bottom:1px solid var(--vscode-panel-border);margin-bottom:14px}
+    header img{width:34px;height:34px;border-radius:9px;flex:none;box-shadow:0 2px 10px rgba(0,105,230,.35)}
+    .brand-name{font-size:15px;font-weight:650;letter-spacing:.01em;line-height:1.15}
+    .brand-sub{font-size:11px;opacity:.62;margin-top:2px}
+    .spacer{flex:1}
+    .status{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:600;padding:4px 10px;border-radius:999px;border:1px solid var(--vscode-panel-border);white-space:nowrap}
+    .status .pulse{width:7px;height:7px;border-radius:50%;background:#2ea043}
+    .status.waiting{color:#fff;background:linear-gradient(135deg,var(--brand),var(--brand2));border-color:transparent}
+    .status.waiting .pulse{background:#fff;animation:pulse 1.2s ease-in-out infinite}
+    @keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.45;transform:scale(.75)}}
+    .sound{background:transparent;border:1px solid var(--vscode-panel-border);color:var(--vscode-foreground);border-radius:999px;padding:4px 10px;font-size:11px;cursor:pointer}
+    .sound:hover{background:var(--vscode-toolbar-hoverBackground)}
+    .card{border:1px solid var(--vscode-panel-border);border-radius:14px;padding:14px;margin-bottom:12px;background:var(--vscode-editorWidget-background);box-shadow:0 4px 18px rgba(0,0,0,.14);animation:in .28s cubic-bezier(.2,.9,.3,1.2)}
+    @keyframes in{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:none}}
     .card.danger{border-color:var(--vscode-errorForeground)}
-    .title{font-weight:600;margin-bottom:8px;line-height:1.4}
-    pre{white-space:pre-wrap;word-break:break-word;background:var(--vscode-textCodeBlock-background);padding:8px;border-radius:6px;max-height:220px;overflow:auto;font-size:12px;margin:0 0 10px}
+    .card-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:9px}
+    .kind{font-size:10px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--brand2);background:rgba(0,128,255,.13);padding:3px 8px;border-radius:999px}
+    .kind-danger{color:var(--vscode-errorForeground);background:rgba(244,71,71,.13)}
+    .ago{font-size:11px;opacity:.55}
+    .title{font-weight:620;font-size:13.5px;line-height:1.45;margin-bottom:10px;word-break:break-word}
+    pre{white-space:pre-wrap;word-break:break-word;background:var(--vscode-textCodeBlock-background);border:1px solid var(--vscode-panel-border);padding:10px 11px;border-radius:9px;max-height:230px;overflow:auto;font-family:var(--vscode-editor-font-family);font-size:12px;line-height:1.5;margin:0 0 12px}
     .row{display:flex;gap:8px;flex-wrap:wrap}
-    button{background:var(--vscode-button-background);color:var(--vscode-button-foreground);border:none;border-radius:6px;padding:6px 14px;cursor:pointer;font-size:13px}
-    button:hover{background:var(--vscode-button-hoverBackground)}
-    button.ghost{background:transparent;color:var(--vscode-foreground);border:1px solid var(--vscode-panel-border)}
-    .empty{opacity:.65;text-align:center;padding:28px 8px;line-height:1.6}
-    h3{font-size:11px;text-transform:uppercase;letter-spacing:.08em;opacity:.6;margin:16px 0 8px}
-    .hist{font-size:12px;opacity:.8;padding:3px 0;line-height:1.4}
-    .hist span{opacity:.55}
+    button{border:none;border-radius:9px;padding:7px 15px;cursor:pointer;font-size:12.5px;font-weight:600;font-family:inherit;transition:filter .12s,transform .12s}
+    button:active{transform:scale(.97)}
+    .primary{background:linear-gradient(135deg,var(--brand),var(--brand2));color:#fff;box-shadow:0 2px 9px rgba(0,105,230,.35)}
+    .primary:hover{filter:brightness(1.12)}
+    .secondary{background:var(--vscode-button-secondaryBackground);color:var(--vscode-button-secondaryForeground)}
+    .secondary:hover{background:var(--vscode-button-secondaryHoverBackground)}
+    .deny{background:transparent;color:var(--vscode-errorForeground);border:1px solid var(--vscode-panel-border);margin-left:auto}
+    .deny:hover{background:rgba(244,71,71,.12)}
+    .empty{text-align:center;padding:34px 14px 26px;opacity:.9}
+    .empty img{width:52px;height:52px;border-radius:14px;opacity:.92;margin-bottom:13px;box-shadow:0 4px 16px rgba(0,105,230,.28)}
+    .empty .e-title{font-weight:620;font-size:13.5px;margin-bottom:6px}
+    .empty .e-sub{font-size:12px;opacity:.62;line-height:1.6;max-width:260px;margin:0 auto}
+    h3{font-size:10.5px;text-transform:uppercase;letter-spacing:.1em;opacity:.55;margin:18px 2px 9px;font-weight:700}
+    .hist{display:flex;align-items:center;gap:8px;font-size:12px;padding:5px 2px;line-height:1.4}
+    .dot{width:7px;height:7px;border-radius:50%;flex:none}
+    .dot-ok{background:#2ea043}.dot-no{background:var(--vscode-errorForeground)}
+    .hist-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.88}
+    .hist-meta{opacity:.55;white-space:nowrap;font-size:11px}
   </style></head><body>
-  ${pending.size ? cards : '<div class="empty">No pending approvals.<br>When Muse asks to run a command or apply a change, it will appear here.</div>'}
+  <header>
+    ${logo ? `<img src="${logo}" alt="Muse">` : ''}
+    <div><div class="brand-name">Muse</div><div class="brand-sub">Approvals</div></div>
+    <div class="spacer"></div>
+    <button class="sound" id="sound" title="Toggle approval sound">${soundOn ? 'Sound on' : 'Sound off'}</button>
+    <span class="status ${pending.size ? 'waiting' : ''}"><span class="pulse"></span>${pending.size ? `${pending.size} waiting` : 'Idle'}</span>
+  </header>
+  ${pending.size ? cards : `<div class="empty">${logo ? `<img src="${logo}" alt="">` : ''}<div class="e-title">All clear</div><div class="e-sub">When Muse asks to run a command or apply a change, the request will appear here for your approval.</div></div>`}
   ${history.length ? `<h3>Recent decisions</h3>${hist}` : ''}
   <script>
     const vscode = acquireVsCodeApi();
-    document.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+    document.querySelectorAll('button[data-id]').forEach((b) => b.addEventListener('click', () => {
       vscode.postMessage({ type: 'decide', id: b.dataset.id, action: b.dataset.action || undefined });
     }));
+    const s = document.getElementById('sound');
+    if (s) s.addEventListener('click', () => vscode.postMessage({ type: 'toggleSound' }));
+    ${chime && soundOn ? `
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const notes = [880, 1318.5];
+      notes.forEach((freq, i) => {
+        const o = ctx.createOscillator(); const g = ctx.createGain();
+        o.type = 'sine'; o.frequency.value = freq;
+        const t = ctx.currentTime + i * 0.14;
+        g.gain.setValueAtTime(0, t);
+        g.gain.linearRampToValueAtTime(0.16, t + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.55);
+        o.connect(g); g.connect(ctx.destination);
+        o.start(t); o.stop(t + 0.6);
+      });
+    } catch (e) {}` : ''}
   </script></body></html>`;
 }
 export function decideApproval(id: string, action: string | undefined): boolean {
@@ -63,24 +141,34 @@ export function decideApproval(id: string, action: string | undefined): boolean 
   if (!p) return false;
   pending.delete(id);
   clearTimeout(p.timer);
-  history.push({ title: p.title, decision: action ?? 'Denied', time: new Date().toLocaleTimeString() });
+  history.push({
+    title: p.title,
+    decision: action ?? 'Denied',
+    time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    ok: Boolean(action),
+  });
   if (history.length > 50) history.splice(0, history.length - 50);
   render();
   p.resolve(action);
   return true;
 }
-/** Ask in the Muse panel instead of a modal dialog. Auto-opens the panel.
- * Times out as denied after 10 minutes so nothing runs unattended. */
-export async function requestApproval(title: string, detail: string, actions: string[], destructive = false): Promise<string | undefined> {
+/** Ask in the Muse panel instead of a modal dialog. Auto-opens the panel,
+ * plays a soft chime, and times out as denied after 10 minutes. */
+export async function requestApproval(
+  title: string,
+  detail: string,
+  actions: string[],
+  destructive = false,
+): Promise<string | undefined> {
   const id = `approval-${++seq}`;
   const promise = new Promise<string | undefined>((resolve) => {
     const timer = setTimeout(() => decideApproval(id, undefined), 10 * 60 * 1000);
     timer.unref?.();
     pending.set(id, { id, title, detail, actions, destructive, createdAt: Date.now(), resolve, timer });
   });
-  render();
+  render(true);
   try { await vscode.commands.executeCommand('museVscode.panel.focus'); } catch { /* panel unavailable */ }
-  render();
+  render(true);
   return promise;
 }
 export function listPendingApprovals(): ApprovalRequest[] {
@@ -89,16 +177,28 @@ export function listPendingApprovals(): ApprovalRequest[] {
 class MusePanelProvider implements vscode.WebviewViewProvider {
   resolveWebviewView(webviewView: vscode.WebviewView): void {
     view = webviewView;
-    webviewView.webview.options = { enableScripts: true };
+    webviewView.webview.options = {
+      enableScripts: true,
+      localResourceRoots: extensionUri ? [extensionUri] : [],
+    };
     webviewView.webview.onDidReceiveMessage((msg) => {
-      if (msg?.type === 'decide') decideApproval(String(msg.id), msg.action ? String(msg.action) : undefined);
+      if (msg?.type === 'decide') {
+        decideApproval(String(msg.id), msg.action ? String(msg.action) : undefined);
+      } else if (msg?.type === 'toggleSound') {
+        soundOn = !soundOn;
+        void panelContext?.globalState.update('museVscode.approvalSound', soundOn);
+        render();
+      }
     });
     webviewView.onDidDispose(() => { if (view === webviewView) view = undefined; });
     render();
   }
 }
 export function registerMusePanel(context: vscode.ExtensionContext): void {
-  provider = new MusePanelProvider();
+  extensionUri = context.extensionUri;
+  panelContext = context;
+  soundOn = context.globalState.get<boolean>('museVscode.approvalSound', true);
+  const provider = new MusePanelProvider();
   context.subscriptions.push(
     vscode.window.registerWebviewViewProvider('museVscode.panel', provider, {
       webviewOptions: { retainContextWhenHidden: true },

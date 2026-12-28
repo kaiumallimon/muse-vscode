@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.25.0 - 2026-12-29
+
+### Changed
+- Muse panel redesigned to production-grade UI: colorful Muse logo header with status pill (Idle / N waiting with pulse), premium approval cards with kind chip, relative time, entrance animation, gradient primary action, Deny separated, destructive highlighting, polished empty state, and recent decisions with status dots. Soft two-note chime plays when an approval arrives, with a persisted Sound on/off toggle in the header.
+
 ## 0.24.0 - 2026-12-29
 
 ### Added
